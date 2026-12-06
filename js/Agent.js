@@ -1,3 +1,21 @@
+// On-demand numerical snapshot for research/export. Live agents remain ordinary objects.
+class BiologicalState {
+  static fields=['energy','health','stamina','stress','size','speed','vitality','fertility','effectiveFertility','ageFraction','birthTime','lifespan','agingDelay','experience','explorationDrive','resourceAvailability','nutritionReceived','nutritionProvided'];
+  static capture(prey,predators){
+    const length=prey.length+predators.length,ids=new Uint32Array(length),species=new Uint8Array(length);
+    const columns=Object.fromEntries(this.fields.map(k=>[k,new Float64Array(length)]));
+    let i=0;
+    for(const list of [prey,predators]){
+      const kind=list===prey?0:1;
+      for(const a of list){
+        ids[i]=a.agentId;species[i]=kind;
+        for(const k of this.fields)columns[k][i]=a[k]??NaN;
+        i++;
+      }
+    }
+    return {length,active:length,ids,species,columns};
+  }
+}
 class Agent {
   constructor(x, y, dna) {
     this.position = createVector(x, y);

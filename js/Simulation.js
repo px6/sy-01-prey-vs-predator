@@ -196,6 +196,8 @@ class Simulation {
     if(this.timer>=(this.nextGenerationCheck||0)){this.checkGeneration();this.nextGenerationCheck=this.timer+.5;}
   }
 
+  exportBiologicalState(){return BiologicalState.capture(this.prey,this.predators);}
+
   updateCommunities(){
     // Identify persistent reciprocal-bond components for observation only.
     const groups=[],usedIds=new Set();
