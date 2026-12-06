@@ -36,10 +36,11 @@ class Prey extends Agent {
     LifeCycle.updateReproductiveHealth(this,fleeing||simulation.timer<(this.injurySlowUntil||0));
     LifeCycle.pregnancyStep(this);
     const scores=this.motivations(false,fleeing);
-    let intent=fleeing?'safety':this.energy<65?'food':this.chooseMotivation(scores,['food','reproduction','rest','family','exploration','social']);
+    let intent=fleeing?'safety':this.energy<65?'food':this.chooseMotivation(scores,['food','reproduction','rest','family','exploration','social','shelter']);
     this.motivation=intent;
     if(fleeing){LifeCycle.release(this);this.behavior='Fleeing';if(simulation.timer>=(this.nextDangerMemory||0)){this.remember(this.position.x,this.position.y,'danger');this.nextDangerMemory=simulation.timer+.6;}}
     else if(intent==='reproduction'&&LifeCycle.mateStep(this)){}
+    else if(intent==='shelter'&&this.energy>=65&&this.shelterStep()){LifeCycle.release(this);if(this.behavior==='Sheltering'||this.objectIntent)this.purposefulObjectStep();}
     else {
       LifeCycle.release(this);
       if(intent==='food'||this.hungry&&intent!=='rest')simulation.environment.forage(this);

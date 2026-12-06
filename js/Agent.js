@@ -60,10 +60,51 @@ class Agent {
       rest:clamp(.12+.46*fatigue+.35*injury+(predator&&balance?.mode==='Conservation'?.24:0)),
       exploration:clamp(.18+.30*this.dna.curiosity*(this.explorationDrive??.5))*(1-stress*.5),
       family:dependent?clamp(.30+.24*this.dna.sociability+.16*(1-hunger)):0,
-      social:clamp(.10+.24*this.dna.sociability)*(1-stress)
+      social:clamp(.10+.24*this.dna.sociability)*(1-stress),
+      shelter:clamp(.12+.35*stress+.22*injury+.18*fatigue+(this.shelterPreference||0)*.35)*(1-hunger)
     };
     this.utilityScores=scores;
     return scores;
+  }
+  shelterStep(){
+    const t=simulation.timer,env=simulation.environment;
+    if(t>=(this.nextShelterScan??0)){
+      this.nextShelterScan=t+2.5+(this.agentId%7)*.15;
+      if(this.shelterTrial){
+        const q=this.shelterTrial,benefit=Math.max(-1,Math.min(1,(q.stress-this.stress)*2+(this.health-q.health)*.025));
+        this.shelterPreference=Math.max(-.5,Math.min(.5,(this.shelterPreference||0)+this.dna.learningRate*(benefit-(this.shelterPreference||0))));
+        this.shelterTrial=null;
+      }
+      this.shelterTarget=env.localShelter(this);
+    }
+    const p=this.shelterTarget;if(!p)return false;
+    const d=Math.hypot(p.x-this.position.x,p.y-this.position.y);
+    if(env.wallSweep(this.position,p,this.size/2)||env.blocked(this.position,p)){this.shelterTarget=null;return false;}
+    if(d>10){this.behavior='Seeking shelter';this.applyForce(createVector(p.x-this.position.x,p.y-this.position.y).setMag(this.speed*.55).sub(this.velocity).limit(.25));return true;}
+    if(t>=(this.nextCoverCheck??0)){this.cover=env.coverAt(this.position);this.nextCoverCheck=t+.5;}
+    if((this.cover||0)<.25){this.shelterTarget=null;return false;}
+    this.behavior='Sheltering';this.velocity.mult(.72);this.remember(p.x,p.y,'shelter',this.cover);
+    this.shelterTrial||={stress:this.stress,health:this.health};
+    return true;
+  }
+  purposefulObjectStep(){
+    const t=simulation.timer,env=simulation.environment;
+    if(this.energy<75||this.stress>.45||!this.shelterTarget){this.objectIntent=null;return false;}
+    if(t>=(this.nextPurposefulObject??0)){
+      this.nextPurposefulObject=t+3+(this.agentId%5)*.2;
+      if(this.objectIntent){const trial=this.objectIntent,benefit=env.coverAt(this.shelterTarget)-trial.cover;
+        this.objectPreference=Math.max(-.5,Math.min(.5,(this.objectPreference||0)+this.dna.learningRate*(benefit-(this.objectPreference||0))));}
+      this.objectIntent=null;
+      if(this.dna.curiosity+(this.objectPreference||0)>.55){const plan=env.objectPlan(this);if(plan)this.objectIntent={...plan,cover:env.coverAt(this.shelterTarget)};}
+    }
+    const plan=this.objectIntent;if(!plan||plan.object.held)return false;
+    const o=plan.object,g=plan.goal,dx=g.x-o.x,dy=g.y-o.y,d=Math.hypot(dx,dy);
+    if(d<3){this.objectIntent=null;return false;}
+    const r=o.r+this.size/2+.5,behind={x:o.x-dx/d*r,y:o.y-dy/d*r};
+    if(env.solidAt(behind,this.size/2)||env.wallSweep(this.position,behind,this.size/2))return false;
+    this.behavior='Moving object';
+    this.applyForce(createVector(behind.x-this.position.x,behind.y-this.position.y).setMag(this.speed*.45).sub(this.velocity).limit(.25));
+    return true;
   }
   chooseMotivation(scores,allowed){
     let best=allowed[0],value=-Infinity;
@@ -192,10 +233,10 @@ class Agent {
     const t=simulation.timer;
     if(t>=this.nextTravelCheck){
       const d=Math.hypot(this.position.x-this.travelOrigin.x,this.position.y-this.travelOrigin.y);
-      if(d<18 && !['Feeding','Resting'].includes(this.behavior)){this.wanderAngle=random(Math.PI*2);this.explorationTarget=null;this.nextExplore=0;this.escapeUntil=t+random(1,2.5);}
+      if(d<18 && !['Feeding','Resting','Sheltering','Moving object'].includes(this.behavior)){this.wanderAngle=random(Math.PI*2);this.explorationTarget=null;this.nextExplore=0;this.escapeUntil=t+random(1,2.5);}
       this.travelOrigin={x:this.position.x,y:this.position.y};this.nextTravelCheck=t+3;
     }
-    if(t<this.escapeUntil&&!['Feeding','Fleeing','Hunting','Resting'].includes(this.behavior)){
+    if(t<this.escapeUntil&&!['Feeding','Fleeing','Hunting','Resting','Sheltering','Moving object','Seeking shelter'].includes(this.behavior)){
       this.acceleration.mult(.25);this.wander(.45);this.foodTarget=null;
     }
   }

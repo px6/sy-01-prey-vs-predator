@@ -236,13 +236,55 @@ class Environment {
     if(d2>(r+2)**2)return;const d=Math.sqrt(d2);
     // Force contributions accumulate before integration, so multiple agents can move one object.
     // No target room or barricade reward is supplied.
-    if(!o.held&&a.manipulation && a.energy>5){
+    if(!o.held&&a.objectIntent?.object===o&&a.behavior==='Moving object'&&a.energy>65){
+      const g=a.objectIntent.goal,dx=g.x-o.x,dy=g.y-o.y,d=Math.hypot(dx,dy);
+      if(d>2){const force=Math.min(.65,d*.06);o.fx+=dx/d*force;o.fy+=dy/d*force;a.energy-=force*.025;a.objectInteractions++;}
+    }else if(!o.held&&a.manipulation && a.energy>5){
       const vx=a.velocity.x,vy=a.velocity.y,speed=Math.hypot(vx,vy),nx=dx/(d||1),ny=dy/(d||1);
       const dot=vx*nx+vy*ny;
       const active=a.manipulation===1?dot<0:a.manipulation===2?dot>0:true;
       if(active&&speed>.05){const force=Math.min(1.2,speed*.3)*(a.size/7);o.fx+=vx/speed*force;o.fy+=vy/speed*force;a.energy-=force*.018;a.objectInteractions++;}
     }
     this.resolveCircle(a,o.x,o.y,o.r,false);
+  }
+  // Local occlusion estimate: eight short rays, no knowledge of room labels.
+  coverAt(p,ignore=null){
+    let blocked=0;
+    for(let i=0;i<8;i++){
+      const angle=i*Math.PI/4,q={x:p.x+Math.cos(angle)*38,y:p.y+Math.sin(angle)*38};
+      if(this.wallSweep(p,q,0)){blocked++;continue;}
+      const ray={x1:p.x,y1:p.y,x2:q.x,y2:q.y};
+      if(this.obstacles.some(o=>this.wallDistance(o,ray).d<o.r)||this.objects.some(o=>o!==ignore&&this.wallDistance(o,ray).d<o.r))blocked++;
+    }
+    return blocked/8;
+  }
+  localShelter(a){
+    const p=a.position,r=a.size/2+2,range=Math.min(100,a.dna.sense),candidates=[{x:p.x,y:p.y}];
+    for(let i=0;i<8;i++){const angle=i*Math.PI/4;for(const d of [range*.4,range*.8])candidates.push({x:p.x+Math.cos(angle)*d,y:p.y+Math.sin(angle)*d});}
+    let best=null,score=-Infinity;
+    for(const q of candidates){
+      if(q.x<r||q.y<r||q.x>this.w-r||q.y>this.h-r||this.solidAt(q,r)||this.wallSweep(p,q,r)||this.blocked(p,q)||this.objects.some(o=>Math.hypot(q.x-o.x,q.y-o.y)<r+o.r))continue;
+      const cover=this.coverAt(q);if(cover<.25)continue;
+      let v=cover-Math.hypot(q.x-p.x,q.y-p.y)/range*.24;
+      for(const m of a.memory){if(Math.hypot(q.x-m.x,q.y-m.y)<30){if(m.kind==='danger')v-=.4;else if(m.kind==='shelter')v+=.15*m.value;}}
+      if(v>score){best={...q,cover};score=v;}
+    }
+    return best;
+  }
+  // Intentional pushing uses ordinary contact forces, not observer teleportation.
+  objectPlan(a){
+    const p=a.position,t=a.shelterTarget;if(!t)return null;
+    let best=null,score=0;
+    for(const o of this.objects){
+      if(o.held||Math.hypot(o.x-p.x,o.y-p.y)>Math.min(65,a.dna.sense)||this.blocked(p,{x:o.x+(p.x-o.x)/Math.max(1,Math.hypot(p.x-o.x,p.y-o.y))*(o.r+2),y:o.y+(p.y-o.y)/Math.max(1,Math.hypot(p.x-o.x,p.y-o.y))*(o.r+2)}))continue;
+      const dx=o.x-t.x,dy=o.y-t.y,d=Math.hypot(dx,dy);if(d<o.r+14||d>65)continue;
+      // Try modest displacements toward a locally perceived refuge, keeping its center clear.
+      const goal={x:t.x+dx/d*(o.r+12),y:t.y+dy/d*(o.r+12)};
+      if(this.solidAt(goal,o.r)||this.wallSweep(o,goal,o.r)||this.objects.some(b=>b!==o&&Math.hypot(goal.x-b.x,goal.y-b.y)<o.r+b.r))continue;
+      const gain=Math.min(1,(d-o.r-12)/40);
+      if(gain>score){score=gain;best={object:o,goal};}
+    }
+    return best;
   }
   pickObject(x,y,padding=4){
     let best=null,dist=Infinity;

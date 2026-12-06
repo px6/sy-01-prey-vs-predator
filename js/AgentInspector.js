@@ -175,7 +175,8 @@ class AgentInspector {
         ['Biology',[['Vitality',pct(a.vitality)],['Fertility',pct(a.fertility)],['Effective fertility',pct(a.effectiveFertility)],['Offspring',a.offspring]]],
         ['Traits',[['Speed',number(a.speed)+' / '+number(a.dna.speed)+' genetic'],['Size',number(a.size)+' / '+number(a.dna.size)+' genetic'],['Sense',number(a.dna.sense,1)],['Personality',a.personality||'Unclassified'],['Curiosity',number(a.dna.curiosity)],['Sociability',number(a.dna.sociability)]]],
         ['Lineage',[['Parents',a.parents?.join(' / ')||'Founder'],['Lineage',a.lineage],['Mutations',a.dna.mutations||0]]],
-        ['Motivations',[['Current priority',a.motivation||'Exploring'],...['safety','food','reproduction','rest','exploration','family','social'].map(k=>[k[0].toUpperCase()+k.slice(1),Math.round((a.utilityScores?.[k]||0)*100)+'/100'])]],
+        ['Motivations',[['Current priority',a.motivation||'Exploring'],...['safety','food','reproduction','rest','exploration','family','social','shelter'].map(k=>[k[0].toUpperCase()+k.slice(1),Math.round((a.utilityScores?.[k]||0)*100)+'/100'])]],
+        ['Environment',[['Local cover',Math.round((a.cover||0)*100)+'%'],['Shelter preference',number(a.shelterPreference||0)],['Object preference',number(a.objectPreference||0)],['Object goal',a.objectIntent?'Repositioning':'None']]],
         ['Learning',[['Experience',pct(a.experience)],['Learning scores',a.learning.map(v=>number(v)).join(' / ')],['Impacts',a.collisions],['Object contacts',a.objectInteractions],['Memory',a.memory.length+' locations'],['Familiar agents',a.contacts.size],['Nearby',a.nearby],['Social learning',a.knowledgeShared]]]
       ]
     };
