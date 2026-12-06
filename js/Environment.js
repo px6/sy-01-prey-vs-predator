@@ -31,7 +31,7 @@ class Environment {
     // Randomize within bounded free-space constraints, using the actual radius.
     // Leave corridors wide enough for mature agents and reserve doorway clearance.
     const obstacleCount=Math.max(2,Math.min(7,Math.floor(w*h/135000)));
-    const objectCount=Math.max(3,Math.min(10,Math.floor(w*h/95000)));
+    const objectCount=Math.max(6,Math.min(28,Math.floor(w*h/42000)));
     for(let i=0;i<obstacleCount;i++){
       const r=random(Math.max(4,Math.min(10,scale*.012)),Math.max(5,Math.min(23,scale*.03)));
       const p=this.terrainPoint(r,22);if(p)this.obstacles.push({...p,r});
@@ -236,7 +236,7 @@ class Environment {
     if(d2>(r+2)**2)return;const d=Math.sqrt(d2);
     // Force contributions accumulate before integration, so multiple agents can move one object.
     // No target room or barricade reward is supplied.
-    if(a.manipulation && a.energy>5){
+    if(!o.held&&a.manipulation && a.energy>5){
       const vx=a.velocity.x,vy=a.velocity.y,speed=Math.hypot(vx,vy),nx=dx/(d||1),ny=dy/(d||1);
       const dot=vx*nx+vy*ny;
       const active=a.manipulation===1?dot<0:a.manipulation===2?dot>0:true;
@@ -244,8 +244,50 @@ class Environment {
     }
     this.resolveCircle(a,o.x,o.y,o.r,false);
   }
+  pickObject(x,y,padding=4){
+    let best=null,dist=Infinity;
+    for(const o of this.objects){const d=Math.hypot(x-o.x,y-o.y);if(d<=o.r+padding&&d<dist){best=o;dist=d;}}
+    return best;
+  }
+  beginObjectDrag(o){
+    if(!this.objects.includes(o))return false;
+    o.held=true;o.vx=o.vy=o.fx=o.fy=0;return true;
+  }
+  endObjectDrag(o){if(o){o.held=false;o.vx=o.vy=o.fx=o.fy=0;}}
+  dragObject(o,x,y,agents=[]){
+    if(!o.held||!this.objects.includes(o)||!Number.isFinite(x+y))return false;
+    const r=o.r+.05,goal={x:Math.max(r,Math.min(this.w-r,x)),y:Math.max(r,Math.min(this.h-r,y))};
+    const circles=[...this.obstacles,...this.objects.filter(b=>b!==o),...agents.filter(a=>!a.removed).map(a=>({x:a.position.x,y:a.position.y,r:a.size*.5}))];
+    const clear=(a,b)=>{
+      if(this.wallSweep(a,b,r))return false;
+      const dx=b.x-a.x,dy=b.y-a.y,d=dx*dx+dy*dy;
+      for(const c of circles){
+        const rr=r+c.r,initial=(a.x-c.x)**2+(a.y-c.y)**2;
+        const u=Math.max(0,Math.min(1,((c.x-a.x)*dx+(c.y-a.y)*dy)/(d||1)));
+        const nearest=(a.x+u*dx-c.x)**2+(a.y+u*dy-c.y)**2;
+        // Permit movement away from a pre-existing contact, never deeper into it.
+        if(nearest<rr*rr-1e-6&&!(initial<rr*rr&&nearest>=initial-1e-6&&(b.x-c.x)**2+(b.y-c.y)**2>initial))return false;
+      }
+      return true;
+    };
+    const move=(target)=>{
+      const start={x:o.x,y:o.y};
+      if(clear(start,target)){o.x=target.x;o.y=target.y;return;}
+      let lo=0,hi=1;
+      for(let i=0;i<14;i++){const m=(lo+hi)*.5,p={x:start.x+(target.x-start.x)*m,y:start.y+(target.y-start.y)*m};if(clear(start,p))lo=m;else hi=m;}
+      o.x=start.x+(target.x-start.x)*lo;o.y=start.y+(target.y-start.y)*lo;
+    };
+    const ox=o.x,oy=o.y;
+    move(goal);
+    // Axis fallback allows sliding along barriers without teleporting through them.
+    const dx=Math.abs(goal.x-o.x),dy=Math.abs(goal.y-o.y);
+    if(dx>dy){move({x:goal.x,y:o.y});move({x:o.x,y:goal.y});}
+    else{move({x:o.x,y:goal.y});move({x:goal.x,y:o.y});}
+    return Math.hypot(o.x-ox,o.y-oy)>.001;
+  }
   moveObjects(){
     for(const o of this.objects){
+      if(o.held){o.vx=o.vy=o.fx=o.fy=0;continue;}
       const oldX=o.x,oldY=o.y;
       o.vx=(o.vx+o.fx/o.mass)*.84;o.vy=(o.vy+o.fy/o.mass)*.84;o.fx=0;o.fy=0;
       const speed=Math.hypot(o.vx,o.vy);if(speed>2){o.vx*=2/speed;o.vy*=2/speed;}
@@ -277,7 +319,7 @@ class Environment {
     }
   }
   inspectAt(x,y){
-    for(const o of this.objects)if(Math.hypot(x-o.x,y-o.y)<o.r+3)return ['MOVABLE OBJECT','Mass '+o.mass.toFixed(1)+' · Push / pull'];
+    for(const o of this.objects)if(Math.hypot(x-o.x,y-o.y)<o.r+3)return ['MOVABLE OBJECT','Mass '+o.mass.toFixed(1)+' · Drag to move'];
     for(const p of this.food)if(Math.hypot(x-p.x,y-p.y)<7&&(p.amount>.5||p.phase==='Dormant'))return ['FOOD · '+(p.amount/p.capacity*100).toFixed(1)+'%',this.foodStatus(p)];
     for(const o of this.obstacles)if(Math.hypot(x-o.x,y-o.y)<o.r)return ['OBSTACLE','Permanent · Solid'];
     for(const w of this.walls)if(this.wallDistance({x,y},w).d<w.r+4)return ['WALL','Permanent · Blocks movement and vision'];
@@ -290,6 +332,7 @@ class Environment {
     for(const o of this.obstacles)ellipse(o.x,o.y,o.r*2);
     stroke(dark?'#555':'#b5b5b5');strokeWeight(6);for(const w of this.walls)line(w.x1,w.y1,w.x2,w.y2);noStroke();
     fill(dark?'#84745d':'#9e8d76');for(const o of this.objects)rect(o.x-o.r*.7,o.y-o.r*.7,o.r*1.4,o.r*1.4,2);
+    for(const o of this.objects)if(o.held){noFill();stroke(dark?'#e0e0e0':'#121212');strokeWeight(1);rect(o.x-o.r-3,o.y-o.r-3,(o.r+3)*2,(o.r+3)*2,2);noStroke();}
     for(const p of this.food){if(p.amount<.5)continue;fill(p.phase==='Decaying'?(dark?'#80734a':'#a08b58'):(dark?'#788e47':'#859b50'));const r=this.foodRadius(p);quad(p.x,p.y-r,p.x+r,p.y,p.x,p.y+r,p.x-r,p.y);}
     pop();
   }

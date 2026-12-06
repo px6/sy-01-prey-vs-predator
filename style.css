@@ -593,3 +593,9 @@ canvas {
  .sy-inspector.expanded:not(.sy-inspector-tight){max-height:min(58dvh,var(--inspector-available,58dvh),calc(100dvh - 175px - env(safe-area-inset-bottom)))}
  .sy-inspector.sy-inspector-tight{max-height:min(58dvh,calc(100dvh - 175px - env(safe-area-inset-bottom)))}
 }
+/* Native range controls need an explicit theme-aware foreground. */
+.settings-panel .setting-slider{color:var(--settings-fg,#121212);accent-color:var(--settings-fg,#121212)}
+.settings-panel .setting-slider:not(:disabled)::-webkit-slider-thumb{background:var(--settings-fg,#121212);border:1px solid var(--settings-bg,#f0f0f0)}
+.settings-panel .setting-slider:not(:disabled)::-moz-range-thumb{background:var(--settings-fg,#121212);border:1px solid var(--settings-bg,#f0f0f0)}
+.settings-panel .setting-slider:focus-visible{outline:1px solid var(--settings-fg,#121212);outline-offset:5px}
+.sy-inspector-anchored{bottom:auto!important;max-width:calc(100vw - 20px)}

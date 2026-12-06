@@ -4,9 +4,11 @@ class AgentInspector {
     this.enabled=false; this.selected=null; this.hovered=null;
     this.panel=document.createElement('section');this.panel.className='sy-inspector';
     this.panel.style.cssText='position:fixed;top:24px;left:50%;transform:translateX(-50%);z-index:125;display:none;pointer-events:auto;';
+    this.panel.addEventListener('pointerenter',()=>{this.pointerInPanel=true;});
+    this.panel.addEventListener('pointerleave',()=>{this.pointerInPanel=false;});
     this.panel.addEventListener('click',e=>{
-      if(e.target.closest('[data-inspector-close]')){this.selected=null;this.detailsOpen=false;this.panel.style.display='none';this.viewAgent=null;if(simulation.isPaused)redraw();}
-      else if(e.target.closest('[data-inspector-more]')){this.detailsOpen=!this.detailsOpen;this.lastRender=0;this.render(true);}
+      if(e.target.closest('[data-inspector-close]')){this.selected=null;this.hovered=null;this.pointerInPanel=false;this.detailsOpen=false;this.panel.style.display='none';this.viewAgent=null;if(simulation.isPaused)redraw();}
+      else if(e.target.closest('[data-inspector-more]')){if(!this.selected)this.selected=this.hovered;this.detailsOpen=!this.detailsOpen;this.lastRender=0;this.render(true);}
       else return;
       try{soundManager.playClick();}catch(e){console.warn(e);}
     });
@@ -32,7 +34,7 @@ class AgentInspector {
     return best;
   }
   select(x,y){
-    this.selected=this.pick(x,y);this.detailsOpen=false;this.lastRender=0;
+    this.selected=this.pick(x,y);this.pointerInPanel=false;this.anchorSide=null;this.detailsOpen=false;this.lastRender=0;
     if(this.pulseFrame){cancelAnimationFrame(this.pulseFrame);this.pulseFrame=0;}
     this.clickPulse=null;
     if(this.selected){
@@ -62,15 +64,16 @@ class AgentInspector {
     const active=this.active() && simulation.state===2;
     this.button.style.opacity=active?'1':'.65';
     this.button.style.outline=active?'1px solid currentColor':'';
-    if(!active){this.selected=null;this.panel.style.display='none';}
+    if(!active){this.selected=null;this.pointerInPanel=false;this.panel.style.display='none';}
     const canvas=document.getElementById('sy-world');
-    this.hovered=active&&!mobileControls()?this.pick(mouseX,mouseY):null;
+    this.hovered=active&&!mobileControls()?(this.pointerInPanel?this.hovered:this.pick(mouseX,mouseY)):null;
     if(canvas) canvas.style.cursor=active?(this.hovered?'pointer':'crosshair'):'';
     if(simulation.state!==2){this.selected=null;this.panel.style.display='none';return;}
     if(!active)return;
     const a=this.selected||this.hovered;
     if(!a){
       if(mobileControls()){this.panel.style.display='none';return;}
+      this.resetAnchor();
       const theme=Config.theme[Config.theme.current];
       this.panel.style.background=theme.background;this.panel.style.color=theme.text;this.panel.style.display='block';
       if(force||performance.now()-this.lastRender>=150){this.lastRender=performance.now();this.viewAgent=null;this.panel.textContent='POPULATION · '+simulation.prey.length+' prey / '+simulation.predators.length+' predators · Select an agent';}
@@ -78,19 +81,74 @@ class AgentInspector {
     }
     const alive=!a.removed;
     if(alive){push();noFill();stroke(Config.theme[Config.theme.current].text);strokeWeight(1);ellipse(a.position.x,a.position.y,(a.size+12)*this.outlineScale(a));pop();}
-    if(!force && performance.now()-this.lastRender<150)return;
+    if(!force && performance.now()-this.lastRender<150){if(!mobileControls())this.positionNear(a,canvas);return;}
     this.lastRender=performance.now();
     const theme=Config.theme[Config.theme.current];
     this.panel.style.background=theme.background;
     this.panel.style.color=theme.text;
     this.panel.style.display='block';
     this.renderProfile(a,alive);
-    this.fitPanel();
+    if(mobileControls())this.fitPanel();else this.positionNear(a,canvas,true);
   }
 
+  resetAnchor(){
+    this.panel.classList.remove('sy-inspector-anchored');
+    this.panel.style.left='50%';this.panel.style.top='24px';this.panel.style.transform='translateX(-50%)';
+    this.anchorSide=null;this.anchorGeometry=null;
+  }
+  static choosePlacement(anchor,size,viewport,obstacles=[],previous=null){
+    const margin=10,gap=anchor.r+12,w=Math.min(size.w,Math.max(1,viewport.w-2*margin)),h=Math.min(size.h,Math.max(1,viewport.h-2*margin));
+    const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+    const candidates=[['right',anchor.x+gap,anchor.y-h*.25],['left',anchor.x-gap-w,anchor.y-h*.25],['below',anchor.x-w*.5,anchor.y+gap],['above',anchor.x-w*.5,anchor.y-gap-h]];
+    const overlap=(a,b)=>Math.max(0,Math.min(a.x+a.w,b.right)-Math.max(a.x,b.left))*Math.max(0,Math.min(a.y+a.h,b.bottom)-Math.max(a.y,b.top));
+    const safeAgent={left:anchor.x-gap,top:anchor.y-gap,right:anchor.x+gap,bottom:anchor.y+gap};
+    let best=null;
+    for(const [side,x,y] of candidates){
+      // Try alignment at the agent and at neighboring component boundaries.
+      const options=[[x,y]];
+      for(const o of obstacles){
+        if(side==='left'||side==='right')options.push([x,o.top-h-8],[x,o.bottom+8]);
+        else options.push([o.left-w-8,y],[o.right+8,y]);
+      }
+      for(const [cx,cy] of options){
+        const p={side,x:clamp(cx,margin,viewport.w-w-margin),y:clamp(cy,margin,viewport.h-h-margin),w,h};
+        const dx=Math.max(p.x-anchor.x,anchor.x-(p.x+w),0),dy=Math.max(p.y-anchor.y,anchor.y-(p.y+h),0);
+        const area=obstacles.reduce((n,o)=>n+overlap(p,o),0);
+        const score=area*20+overlap(p,safeAgent)*80+Math.hypot(dx,dy)+Math.hypot(p.x-x,p.y-y)*.15+(previous&&side!==previous?24:0);
+        if(!best||score<best.score)best={...p,score};
+      }
+    }
+    return best;
+  }
+  positionNear(a,canvas,refresh=false){
+    if(!canvas)return;
+    const wasAnchored=this.panel.classList.contains('sy-inspector-anchored');
+    this.panel.classList.add('sy-inspector-anchored');
+    this.panel.style.transform='none';
+    this.panel.style.removeProperty('--inspector-available');
+    const now=performance.now(),g=this.anchorGeometry;
+    if(refresh||!g||now-g.time>200||!wasAnchored){
+      const rect=canvas.getBoundingClientRect();
+      const bounds=[];
+      for(const node of document.querySelectorAll('#sy-stats-card,.settings-panel.active,.settings-trigger,.controls-container,.sy-desktop-guide,.sy-desktop-footer,.sy-toast')){
+        const r=node.getBoundingClientRect(),style=getComputedStyle(node);
+        if(r.width>0&&r.height>0&&style.display!=='none'&&style.visibility!=='hidden'&&Number(style.opacity)>0)bounds.push({left:r.left-6,top:r.top-6,right:r.right+6,bottom:r.bottom+6});
+      }
+      this.anchorGeometry={time:now,rect,bounds,w:this.panel.offsetWidth,h:this.panel.offsetHeight,viewport:{w:window.innerWidth,h:window.innerHeight}};
+    }
+    // A user interacting with a locked profile should not have its controls move under the pointer.
+    if(this.pointerInPanel&&wasAnchored&&!refresh)return;
+    const info=this.anchorGeometry,rect=info.rect;
+    const anchor={x:rect.left+a.position.x*rect.width/width,y:rect.top+a.position.y*rect.height/height,r:(a.size+12)*.5*Math.max(rect.width/width,rect.height/height)};
+    const pos=AgentInspector.choosePlacement(anchor,{w:info.w,h:info.h},info.viewport,info.bounds,this.anchorSide);
+    if(!pos)return;
+    this.anchorSide=pos.side;
+    this.panel.style.left=Math.round(pos.x)+'px';this.panel.style.top=Math.round(pos.y)+'px';
+  }
   fitPanel(){
     // Prefer a separate vertical region on narrow screens, rather than covering the HUD.
     if(!mobileControls()){this.panel.style.removeProperty('--inspector-available');return;}
+    this.resetAnchor();
     const hud=document.getElementById('sy-stats-card'),bar=uiManager?.touchBar?.elt;
     const top=Math.max(8,hud?.getBoundingClientRect().bottom||0)+8;
     const bottom=(bar?.getBoundingClientRect().top||window.innerHeight-126)-20;
@@ -117,6 +175,7 @@ class AgentInspector {
         ['Biology',[['Vitality',pct(a.vitality)],['Fertility',pct(a.fertility)],['Effective fertility',pct(a.effectiveFertility)],['Offspring',a.offspring]]],
         ['Traits',[['Speed',number(a.speed)+' / '+number(a.dna.speed)+' genetic'],['Size',number(a.size)+' / '+number(a.dna.size)+' genetic'],['Sense',number(a.dna.sense,1)],['Personality',a.personality||'Unclassified'],['Curiosity',number(a.dna.curiosity)],['Sociability',number(a.dna.sociability)]]],
         ['Lineage',[['Parents',a.parents?.join(' / ')||'Founder'],['Lineage',a.lineage],['Mutations',a.dna.mutations||0]]],
+        ['Motivations',[['Current priority',a.motivation||'Exploring'],...['safety','food','reproduction','rest','exploration','family','social'].map(k=>[k[0].toUpperCase()+k.slice(1),Math.round((a.utilityScores?.[k]||0)*100)+'/100'])]],
         ['Learning',[['Experience',pct(a.experience)],['Learning scores',a.learning.map(v=>number(v)).join(' / ')],['Impacts',a.collisions],['Object contacts',a.objectInteractions],['Memory',a.memory.length+' locations'],['Familiar agents',a.contacts.size],['Nearby',a.nearby],['Social learning',a.knowledgeShared]]]
       ]
     };

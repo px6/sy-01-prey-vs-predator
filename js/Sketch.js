@@ -131,10 +131,12 @@ function draw() {
           }
 
 
+          if(objectDrag&&(objectDrag.env!==simulation.environment||simulation.state!==2))finishObjectDrag();
           simulation.update();
           simulation.display();
           inspector.render();
-          updateObjectTooltip();
+          if(objectDrag){const canvas=objectDrag.canvas;canvas.style.cursor='grabbing';if(objectTooltip)objectTooltip.style.display='none';}
+          else updateObjectTooltip();
       }
       
       if (uiManager && simulation) {
@@ -148,6 +150,7 @@ function draw() {
 }
 
 function mousePressed(event) {
+  if(objectDrag||performance.now()<suppressObjectMouseUntil)return;
   if(mobileControls()||event?.pointerType==='touch'||event?.pointerType==='pen'||event?.sourceCapabilities?.firesTouchEvents||performance.now()<lastTouchAt+700)return;
   if (event && event.target.tagName !== 'CANVAS') return;
   if (simulation.state === 2 && inspector.active()) { touchStartTime=0; longPressTriggered=true; inspector.select(mouseX,mouseY); if(simulation.isPaused) redraw(); return; }
@@ -178,6 +181,7 @@ function mousePressed(event) {
 }
 
 function mouseReleased(event) {
+  if(objectDrag||performance.now()<suppressObjectMouseUntil)return;
   if(event?.pointerType==='touch'||event?.sourceCapabilities?.firesTouchEvents||performance.now()<lastTouchAt+700)return;
   if (inspector.active()) { touchStartTime=0; longPressTriggered=false; return; }
   if (event && event.target.tagName !== 'CANVAS') return;
@@ -212,18 +216,37 @@ function keyReleased(event){
 
 let lastTouchAt=-Infinity;
 let touchSelection=null;
+let objectDrag=null;
+let suppressObjectMouseUntil=-Infinity;
+function finishObjectDrag(){
+  if(!objectDrag)return;const d=objectDrag;objectDrag=null;d.env.endObjectDrag(d.object);touchStartTime=0;longPressTriggered=false;suppressObjectMouseUntil=performance.now()+400;
+  if(d.canvas)d.canvas.style.cursor='';if(simulation?.isPaused)redraw();
+}
+window.addEventListener('blur',finishObjectDrag);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)finishObjectDrag();});
+function mapPointer(canvas,e){const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*width/r.width,y:(e.clientY-r.top)*height/r.height};}
 function mobileControls(){return window.matchMedia('(any-pointer:coarse),(max-width:700px)').matches;}
 function installTouchControls(canvas){
   canvas.addEventListener('pointerdown',e=>{
+    if(e.isPrimary===false||e.button>0||simulation?.state!==2||document.getElementById('sy-restart-confirm'))return;
+    if(objectDrag)return;
+    const env=simulation.environment,p=mapPointer(canvas,e),o=env.pickObject?.(p.x,p.y,e.pointerType==='touch'?10:4);
+    if(o&&env.beginObjectDrag(o)){
+      e.preventDefault();touchSelection=null;touchStartTime=0;longPressTriggered=true;objectDrag={id:e.pointerId,env,object:o,canvas,dx:o.x-p.x,dy:o.y-p.y};canvas.setPointerCapture?.(e.pointerId);if(canvas.style)canvas.style.cursor='grabbing';try{soundManager.playClick();}catch(err){console.warn(err);}if(simulation.isPaused)redraw();return;
+    }
     if(e.pointerType!=='touch'&&e.pointerType!=='pen'&&!mobileControls())return;
     lastTouchAt=performance.now();e.preventDefault();
     if(e.isPrimary===false||e.button>0||simulation?.state!==2)return;
     const r=canvas.getBoundingClientRect();touchSelection={id:e.pointerId,x:e.clientX,y:e.clientY,environment:simulation.environment};
     canvas.setPointerCapture?.(e.pointerId);
   });
-  canvas.addEventListener('pointercancel',()=>{touchSelection=null;});
-  canvas.addEventListener('lostpointercapture',()=>{touchSelection=null;});
+  canvas.addEventListener('pointermove',e=>{
+    if(objectDrag){const d=objectDrag;if(d.id!==e.pointerId)return;if(d.env!==simulation.environment||simulation.state!==2||document.getElementById('sy-restart-confirm')){finishObjectDrag();return;}e.preventDefault();const p=mapPointer(canvas,e);d.env.dragObject(d.object,p.x+d.dx,p.y+d.dy,[...simulation.prey,...simulation.predators]);if(simulation.isPaused)redraw();return;}
+    if(e.pointerType==='mouse'&&canvas.style&&!inspector?.active()){const p=mapPointer(canvas,e);canvas.style.cursor=simulation?.state===2&&simulation.environment.pickObject?.(p.x,p.y)?'grab':'';}
+  });
+  for(const name of ['pointercancel','lostpointercapture'])canvas.addEventListener(name,e=>{if(objectDrag&&(!e||e.pointerId===objectDrag.id))finishObjectDrag();touchSelection=null;});
   canvas.addEventListener('pointerup',e=>{
+    if(objectDrag){if(e.pointerId===objectDrag.id){e.preventDefault();finishObjectDrag();}return;}
     if(e.pointerType!=='touch'&&e.pointerType!=='pen'&&!mobileControls())return;
     lastTouchAt=performance.now();e.preventDefault();
     const p=touchSelection;touchSelection=null;

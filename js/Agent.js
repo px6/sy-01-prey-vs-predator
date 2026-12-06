@@ -46,6 +46,31 @@ class Agent {
     this.travelOrigin={x,y};this.nextTravelCheck=simulation.timer+3;this.escapeUntil=0;
   }
 
+  // Contextual utility scores: dimensionless priorities, not probabilities.
+  // Hard survival constraints remain in the species controllers.
+  motivations(predator,threat=false,balance=null){
+    const t=simulation.timer,clamp=x=>Math.max(0,Math.min(1,x)),hunger=clamp((100-this.energy)/70),stress=clamp(this.stress||0),injury=clamp((100-this.health)/70);
+    const cfg=predator?Config.sim.predator:Config.sim.prey;
+    const fatigue=clamp(1-this.stamina/cfg.stamina.max),ready=LifeCycle.ready(this);
+    const dependent=this.dependentChildren.some(k=>!k.removed&&k.ageFraction<.25);
+    const scores={
+      safety:threat?1:0,
+      food:predator?(this.energy<(balance?.hunt??78)?clamp(hunger*1.35+.15):0):this.hungry?clamp(hunger*1.25+.15):0,
+      reproduction:ready?clamp(.34+.42*this.effectiveFertility+.12*this.dna.sociability+(this.mateTarget?.mateTarget===this?.14:0)):0,
+      rest:clamp(.12+.46*fatigue+.35*injury+(predator&&balance?.mode==='Conservation'?.24:0)),
+      exploration:clamp(.18+.30*this.dna.curiosity*(this.explorationDrive??.5))*(1-stress*.5),
+      family:dependent?clamp(.30+.24*this.dna.sociability+.16*(1-hunger)):0,
+      social:clamp(.10+.24*this.dna.sociability)*(1-stress)
+    };
+    this.utilityScores=scores;
+    return scores;
+  }
+  chooseMotivation(scores,allowed){
+    let best=allowed[0],value=-Infinity;
+    for(const k of allowed){const v=(scores[k]||0)+(this.motivation===k?.07:0);if(v>value){best=k;value=v;}}
+    this.motivation=best;return best;
+  }
+
   static bounds={speed:[.8,4],size:[4,13],sense:[40,210],curiosity:[0,1],boldness:[0,1],sociability:[0,1],pigment:[0,1],efficiency:[.7,1.25],learningRate:[.03,.25],longevity:[.75,1.3]};
   static child(a,b){
     const alleles={};let mutations=0;

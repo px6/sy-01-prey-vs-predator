@@ -5,6 +5,8 @@ class Predator extends Agent {
     this.birthTime = simulation.timer; // birth time for lifespam
     this.lifespan = random(Config.sim.predator.lifespan.min, Config.sim.predator.lifespan.max)*this.dna.longevity;
     this.lastMealTime = simulation.timer; // use timer (secs)
+    // Founder feeding reserves prevent a synchronized opening hunt.
+    if(!dna)this.energy=Math.max(this.energy,random(82,98));
     this.starvationTime = random(Config.sim.predator.starvationTime.min, Config.sim.predator.starvationTime.max);
     this.huntCount = 0;
     this.huntHistory = [];
@@ -38,11 +40,17 @@ class Predator extends Agent {
       LifeCycle.release(this);this.huntTarget=null;this.behavior='Feeding';this.velocity.mult(0);this.acceleration.mult(0);this.stamina=Math.min(Config.sim.predator.stamina.max,this.stamina+1/60);
       simulation.environment.resolve(this);return;
     }
+    const scores=this.motivations(true,false,balance);
     const desperate=this.energy<35;
     const wantsHunt=desperate||this.energy<balance.hunt;
-    if(!desperate&&LifeCycle.mateStep(this)){this.huntTarget=null;}
-    else if(wantsHunt && simulation.timer-this.lastMealTime>(desperate?1.2:balance.rest)){LifeCycle.release(this);this.hunt(preyArray);}
-    else {this.huntTarget=null;this.velocity.limit(this.speed*(balance.mode==='Conservation'?.25:.45));this.stamina=Math.min(Config.sim.predator.stamina.max,this.stamina+1/60);this.behavior=balance.mode==='Conservation'?'Conserving energy':'Resting';}
+    // Local competition for the same prey is costly; avoid redundant attacks when fed.
+    const canHunt=wantsHunt&&simulation.timer-this.lastMealTime>(desperate?1.2:balance.rest);
+    const allowed=['reproduction','rest','family','exploration','social'];if(canHunt)allowed.unshift('food');
+    const intent=desperate&&canHunt?'food':this.chooseMotivation(scores,allowed);this.motivation=intent;
+    if(!desperate&&intent==='reproduction'&&LifeCycle.mateStep(this)){this.huntTarget=null;}
+    else if(canHunt&&(intent==='food'||desperate)){LifeCycle.release(this);this.hunt(preyArray);}
+    else if((intent==='exploration'||intent==='social'||intent==='family')&&!wantsHunt&&balance.mode!=='Conservation'){LifeCycle.release(this);this.huntTarget=null;this.velocity.limit(this.speed*.55);}
+    else {LifeCycle.release(this);this.huntTarget=null;this.velocity.limit(this.speed*(balance.mode==='Conservation'?.25:.45));this.stamina=Math.min(Config.sim.predator.stamina.max,this.stamina+1/60);this.behavior=balance.mode==='Conservation'?'Conserving energy':'Resting';}
     const family=LifeCycle.family(this);
     if(this.behavior==='Exploring'&&!family)this.wander(.18);
     if(simulation.timer<(this.chewUntil||0)){this.velocity.mult(0);this.acceleration.mult(0);simulation.environment.resolve(this);return;}
@@ -61,6 +69,8 @@ class Predator extends Agent {
       for(const p of simulation.preyGrid.query(this.position.x,this.position.y,this.dna.sense)){
         if(p.removed)continue;
         const d=(p.position.x-this.position.x)**2+(p.position.y-this.position.y)**2;
+        const claimed=p.attacker&&!p.attacker.removed&&p.attacker!==this&&p.attacker.huntTarget===p;
+        if(claimed&&this.energy>=35)continue;
         const score=d*(.65+.35*p.health/100);
         if(d<this.dna.sense**2&&score<best&&!simulation.environment.blocked(this.position,p.position)){best=score;target=p;}
       }

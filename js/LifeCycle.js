@@ -29,7 +29,7 @@ class LifeCycle {
   }
   static reproductionConfig(a){
     const predator=a instanceof Predator,c=Config.sim;
-    return predator?{grid:simulation.predatorGrid,cap:c.predator.populationCap,count:simulation.predators.length,interval:c.predator.breedingInterval,energy:68,cost:18,gestation:8,radius:180,birthEnergy:36}:{grid:simulation.preyGrid,cap:c.prey.reproduction.cap,count:simulation.prey.length,interval:Math.max(5,c.prey.reproduction.interval-c.prey.reproduction.chance*400),energy:72,cost:22,gestation:5,radius:145,birthEnergy:44};
+    return predator?{grid:simulation.predatorGrid,cap:c.predator.populationCap,count:simulation.predators.length,interval:c.predator.breedingInterval,energy:68,cost:18,gestation:8,radius:180,birthEnergy:36}:{grid:simulation.preyGrid,cap:c.prey.reproduction.cap,count:simulation.prey.length,interval:Math.max(5,c.prey.reproduction.interval-c.prey.reproduction.chance*400),energy:70,cost:20,gestation:5,radius:165,birthEnergy:44};
   }
   static updateReproductiveHealth(a,threat=false){
     const t=simulation.timer;
@@ -50,7 +50,7 @@ class LifeCycle {
   }
   static ready(a){
     const c=this.reproductionConfig(a),t=simulation.timer;
-    return !a.removed&&!a.pregnancy&&a.ageFraction>=.25&&a.fertility>0&&a.health>=60&&a.energy>=c.energy&&a.stress<.28&&a.effectiveFertility>.22&&t-a.lastBirth>=c.interval/Math.max(.5,a.effectiveFertility)&&a.dependentChildren.filter(k=>!k.removed&&k.ageFraction<.25).length<2&&c.count<c.cap;
+    return !a.removed&&!a.pregnancy&&a.ageFraction>=.25&&a.fertility>0&&a.health>=60&&a.energy>=c.energy&&a.stress<(a instanceof Predator?.28:.38)&&a.effectiveFertility>.22&&t-a.lastBirth>=c.interval/Math.max(.5,a.effectiveFertility)&&a.dependentChildren.filter(k=>!k.removed&&k.ageFraction<.25).length<2&&c.count<c.cap;
   }
   static release(a){
     const b=a.mateTarget;a.mateTarget=null;a.courtshipStart=null;

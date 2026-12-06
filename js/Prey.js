@@ -35,10 +35,16 @@ class Prey extends Agent {
     const fleeing=this.flee(predators);
     LifeCycle.updateReproductiveHealth(this,fleeing||simulation.timer<(this.injurySlowUntil||0));
     LifeCycle.pregnancyStep(this);
+    const scores=this.motivations(false,fleeing);
+    let intent=fleeing?'safety':this.energy<65?'food':this.chooseMotivation(scores,['food','reproduction','rest','family','exploration','social']);
+    this.motivation=intent;
     if(fleeing){LifeCycle.release(this);this.behavior='Fleeing';if(simulation.timer>=(this.nextDangerMemory||0)){this.remember(this.position.x,this.position.y,'danger');this.nextDangerMemory=simulation.timer+.6;}}
-    else if(this.energy<65){LifeCycle.release(this);simulation.environment.forage(this);}
-    else if(LifeCycle.mateStep(this)){}
-    else if(this.hungry)simulation.environment.forage(this);
+    else if(intent==='reproduction'&&LifeCycle.mateStep(this)){}
+    else {
+      LifeCycle.release(this);
+      if(intent==='food'||this.hungry&&intent!=='rest')simulation.environment.forage(this);
+      if(intent==='rest'&&this.energy>=65&&this.behavior==='Exploring'){this.behavior='Resting';this.velocity.mult(.80);}
+    }
     const family=LifeCycle.family(this);
     if(this.behavior==='Exploring'&&!family){
       if(this.energy>65&&this.stamina<1){this.behavior='Resting';this.velocity.mult(.85);}else this.wander(.16);
@@ -65,7 +71,10 @@ class Prey extends Agent {
       let dy = this.position.y - predator.position.y;
       let distSq = dx * dx + dy * dy;
       
-      if (!predator.removed && distSq < senseSq) {
+      // Resting predators are a nearby hazard, not a full-radius pursuit threat.
+      const pursuing=predator.behavior==='Hunting'||predator.huntTarget===this;
+      const alertRadius=pursuing?threatRadius:Math.min(threatRadius,30+predator.size);
+      if (!predator.removed && distSq < alertRadius*alertRadius) {
         let away = p5.Vector.sub(this.position, predator.position);
         away.normalize();
         // accuracy: need actual distance for division
