@@ -101,7 +101,7 @@ class UIManager {
         <div class="sy-report-actions">
           <button type="button" id="report-copy"><i class="ph ph-copy"></i> COPY SNAPSHOT</button>
           <button type="button" id="report-download"><i class="ph ph-download-simple"></i> DOWNLOAD PNG</button>
-          <button type="button" id="report-restart"><i class="ph ph-arrow-counter-clockwise"></i> RESTART</button>
+          <button type="button" id="report-data">EXPORT DATA</button><button type="button" id="report-restart"><i class="ph ph-arrow-counter-clockwise"></i> RESTART</button>
         </div>
         <div id="report-status" role="status" aria-live="polite"></div>
         <div class="sy-report-links"><a href="https://pax.red" target="_blank" rel="noopener noreferrer">PAX RED ↗</a><a href="https://github.com/px6/sy-01-prey-vs-predator" target="_blank" rel="noopener noreferrer">GITHUB ↗</a></div>
@@ -123,6 +123,7 @@ class UIManager {
       try{const url=URL.createObjectURL(await blob()),a=document.createElement('a');a.href=url;a.download='SY-01-report-'+new Date().toISOString().replace(/[:.]/g,'-')+'.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);status.textContent='PNG EXPORTED';}
       catch(e){status.textContent='EXPORT FAILED · TRY AGAIN';}
     };
+    root.querySelector('#report-data').onclick=()=>this.openResearch();
     root.querySelector('#report-restart').onclick=()=>{soundManager.playClick();if(simulation.state===3){simulation.start();const icon=document.querySelector('#btn-pause i');if(icon){icon.classList.remove('ph-play');icon.classList.add('ph-pause');}}};
   }
 
@@ -333,7 +334,7 @@ class UIManager {
       <label class="setting-label" for="${s.key==='musicVol'?'music-slider':'setting-'+s.key}"><span>${s.label}</span><output id="value-${s.key}">${s.value.toFixed(s.digits)}${s.unit}</output></label>
       <input id="${s.key==='musicVol'?'music-slider':'setting-'+s.key}" type="range" class="setting-slider pointer-events-auto" min="${s.min}" max="${s.max}" step="${s.step}" value="${s.value}" data-setting="${s.key}">
     </div>`);
-    this.settingsPanel=createDiv('<div class="setting-header">SIMULATION PARAMETERS</div>'+controls.slice(0,7).join('')+'<div class="setting-header">AUDIO LEVELS</div>'+controls.slice(7).join('')+'<button type="button" class="setting-reset"><i class="ph ph-arrow-counter-clockwise"></i> RESET TO DEFAULT</button>');
+    this.settingsPanel=createDiv('<div class="setting-header">SIMULATION PARAMETERS</div>'+controls.slice(0,7).join('')+'<div class="setting-header">AUDIO LEVELS</div>'+controls.slice(7).join('')+'<div class="setting-header setting-research-header">RESEARCH</div><button type="button" class="setting-action" data-research><i class="ph ph-flask"></i><span>EXPERIMENT / EXPORT</span><i class="ph ph-caret-right"></i></button><button type="button" class="setting-reset"><i class="ph ph-arrow-counter-clockwise"></i> RESET TO DEFAULT</button>');
     this.settingsPanel.class('settings-panel pointer-events-auto');
     this.settingsPanel.parent(this.uiContainer);
     const root=this.settingsPanel.elt;
@@ -355,6 +356,7 @@ class UIManager {
       soundManager.playClick();
     });
 
+    root.querySelector('[data-research]').onclick=()=>this.openResearch();
     // initialize slider state if already muted
     setTimeout(() => {
         if (soundManager && soundManager.isMusicMuted) {
@@ -367,6 +369,30 @@ class UIManager {
     }, 100);
   }
 
+  downloadResearch(format='json'){
+    const data=simulation.exportResearch(),stamp=Date.now();
+    const csv=format!=='json';
+    const contents=csv?Simulation.researchCSV(data,format):JSON.stringify(data,null,2);
+    const url=URL.createObjectURL(new Blob([csv?'\uFEFF':'',contents],{type:csv?'text/csv;charset=utf-8':'application/json'}));
+    const a=document.createElement('a');a.href=url;a.download='SY-01-'+(csv?format:'research')+'-'+stamp+(csv?'.csv':'.json');document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }
+  openResearch(){
+    if(document.getElementById('sy-restart-confirm'))return;
+    const wasRunning=simulation.state===2&&!simulation.isPaused;
+    if(wasRunning){simulation.isPaused=true;try{soundManager.pause();}catch(e){}}
+    const theme=Config.theme[Config.theme.current],el=document.createElement('div');el.id='sy-restart-confirm';el.className='sy-research-overlay';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');
+    el.style.setProperty('--research-bg',theme.background);el.style.setProperty('--research-fg',theme.text);
+    el.innerHTML='<section><h2>RESEARCH</h2><p>Start a seeded experiment using current simulation settings. This replaces the current run.</p><form><label>Seed<input name="seed" type="number" min="0" max="4294967295" step="1" required></label><label>Initial prey<input name="prey" type="number" min="0" max="800" step="1" required></label><label>Initial predators<input name="predators" type="number" min="0" max="200" step="1" required></label><small>Same seed, viewport, parameters and interventions are required for reproduction.</small><div role="status" data-error></div><button type="submit">START EXPERIMENT</button></form><div class="sy-research-exports"><h3>EXPORT CURRENT RUN</h3><button data-export="json">COMPLETE DATA · JSON</button><button data-export="history">POPULATION HISTORY · CSV</button><button data-export="genealogy">GENEALOGY · CSV</button><button data-export="agents">LIVING AGENTS · CSV</button></div><button data-close>CLOSE</button></section>';
+    document.body.appendChild(el);
+    const form=el.querySelector('form'),setup=simulation.runSetup||{};
+    form.elements.seed.value=setup.seed??Math.floor(Math.random()*4294967296);
+    form.elements.prey.value=setup.preyRequested??100;form.elements.predators.value=setup.predatorsRequested??17;
+    const close=()=>{el.remove();document.removeEventListener('keydown',key);if(wasRunning){simulation.isPaused=false;loop();try{soundManager.resume();}catch(e){}}};
+    const key=e=>{if(e.key==='Escape')close();};document.addEventListener('keydown',key);
+    el.querySelector('[data-close]').onclick=close;
+    for(const button of el.querySelectorAll('[data-export]'))button.onclick=()=>{try{this.downloadResearch(button.dataset.export);el.querySelector('[data-error]').textContent='Download requested.';}catch(e){el.querySelector('[data-error]').textContent='Export failed.';}};
+    form.onsubmit=e=>{e.preventDefault();try{const settings=Simulation.experimentSettings(form.elements.seed.value,form.elements.prey.value,form.elements.predators.value);el.remove();document.removeEventListener('keydown',key);simulation.start(settings);this.updateVisibility(2);this.settingsPanel?.elt.classList.remove('active');const icon=document.querySelector('#btn-pause i');if(icon){icon.classList.remove('ph-play');icon.classList.add('ph-pause');}}catch(e){el.querySelector('[data-error]').textContent=e.message;}};
+  }
   confirmRestart(){
     if(document.getElementById('sy-restart-confirm'))return;
     const wasPaused=simulation.isPaused, wasRunning=simulation.state===2;

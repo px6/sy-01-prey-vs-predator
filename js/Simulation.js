@@ -36,9 +36,9 @@ class Simulation {
     this.initializeSamples();
   }
 
-  start() {
+  start(experiment=null) {
     this.state = 2;
-    this.reset();
+    this.reset(experiment);
   }
 
   initializeSamples() {
@@ -71,7 +71,10 @@ class Simulation {
     console.log("samples init", this.userSamples, "source config", samplesConfig);
   }
 
-  reset() {
+  reset(experiment=null) {
+    this.experiment=experiment?{...experiment}:null;
+    if(this.experiment&&typeof randomSeed==='function')randomSeed(this.experiment.seed);
+    if(this.experiment)this.nextAgentId=0;
     this.prey = [];
     this.predators = [];
     this.timer = 0;
@@ -115,6 +118,8 @@ class Simulation {
         predCount = parseInt(predStartConfig);
     }
 
+    if(this.experiment){preyCount=this.experiment.prey;predCount=this.experiment.predators;}
+    this.runSetup={seed:this.experiment?.seed??null,width,height,preyRequested:preyCount,predatorsRequested:predCount,config:JSON.parse(JSON.stringify(Config.sim))};
     for (let i = 0; i < preyCount; i++) {
       this.addPrey(random(width), random(height), null, true);
     }
@@ -128,6 +133,7 @@ class Simulation {
     }
     
     this.bodyGrid.rebuild(this.prey,this.predators);
+    this.runSetup.preyActual=this.prey.length;this.runSetup.predatorsActual=this.predators.length;
     this.ecology.updatePressure(this,0);
     this.ecology.sample(this);
     loop();
@@ -215,6 +221,26 @@ class Simulation {
     return {record:r,parents:get(r.parents),children:get(r.children),grandparents:get([...new Set(get(r.parents).flatMap(p=>p.parents))])};
   }
   exportGenealogy(){return [...this.genealogy.values()].map(({agent,...r})=>({...r,parents:r.parents.slice(),children:r.children.slice(),traits:r.traits?{...r.traits}:undefined}));}
+  static experimentSettings(seed,prey,predators){
+    const values=[seed,prey,predators].map(Number);
+    if(!values.every(Number.isSafeInteger)||values[0]<0||values[0]>4294967295||values[1]<0||values[1]>Config.sim.prey.reproduction.cap||values[2]<0||values[2]>Config.sim.predator.populationCap||values[1]+values[2]===0)throw Error('Invalid seed or population');
+    return {seed:values[0],prey:values[1],predators:values[2]};
+  }
+  exportResearch(){
+    return {schema:1,version:'v2-alpha.15',setup:JSON.parse(JSON.stringify(this.runSetup||{})),time:this.timer,final:{prey:this.prey.length,predators:this.predators.length},config:JSON.parse(JSON.stringify(Config.sim)),births:{...this.ecology.births},matured:{...this.ecology.matured},juvenileDeaths:{...this.ecology.juvenileDeaths},mortality:JSON.parse(JSON.stringify(this.mortality)),introductions:{...this.ecology.introductions},history:this.ecology.reportHistory.map(r=>({...r})),genealogy:this.exportGenealogy(),agents:[...this.prey,...this.predators].map(a=>({id:a.agentId,name:a.name,species:a instanceof Prey?'prey':'predator',sex:a.sex,generation:a.generation,x:a.position.x,y:a.position.y,stage:a.lifeStage,behavior:a.behavior,community:a.communityId??null,...Object.fromEntries(BiologicalState.fields.map(k=>[k,a[k]??null]))}))};
+  }
+  static researchCSV(data,format){
+    const escape=v=>{if(v===null||v===undefined)return '';const s=typeof v==='object'?JSON.stringify(v):String(v);return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+    let rows,fields;
+    if(format==='history'){
+      rows=data.history;fields=['t','p','h','food','gen','birthP','birthH','matureP','matureH','juvenileDeathP','juvenileDeathH','kills','deathH','K','referenceP','referenceH'];
+    }else if(format==='genealogy'){
+      rows=data.genealogy;fields=['id','name','species','sex','generation','born','entered','parents','children','mutations','lineage','death','cause','age','traits'];
+    }else if(format==='agents'){
+      rows=data.agents;fields=['id','name','species','sex','generation','x','y','stage','behavior','community',...BiologicalState.fields];
+    }else throw Error('Unknown export format');
+    return [fields.join(','),...rows.map(r=>fields.map(k=>escape(r[k])).join(','))].join('\r\n')+'\r\n';
+  }
   exportBiologicalState(){return BiologicalState.capture(this.prey,this.predators);}
 
   updateCommunities(){
