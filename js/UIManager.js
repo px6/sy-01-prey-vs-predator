@@ -325,7 +325,7 @@ class UIManager {
       <label class="setting-label" for="${s.key==='musicVol'?'music-slider':'setting-'+s.key}"><span>${s.label}</span><output id="value-${s.key}">${s.value.toFixed(s.digits)}${s.unit}</output></label>
       <input id="${s.key==='musicVol'?'music-slider':'setting-'+s.key}" type="range" class="setting-slider pointer-events-auto" min="${s.min}" max="${s.max}" step="${s.step}" value="${s.value}" data-setting="${s.key}">
     </div>`);
-    this.settingsPanel=createDiv('<div class="setting-header">SIMULATION PARAMETERS</div>'+controls.slice(0,7).join('')+'<div class="setting-header">AUDIO LEVELS</div>'+controls.slice(7).join('')+'<div class="setting-header setting-research-header">OBSERVATION</div><button type="button" class="setting-action sy-inspection-setting" id="setting-inspection" aria-pressed="true"><i class="ph ph-users-three"></i><span>POPULATION INSPECTION</span><span class="sy-inspection-state" data-inspection-state>ON</span></button><div class="setting-header setting-research-header">RESEARCH</div><button type="button" class="setting-action" data-research><i class="ph ph-flask"></i><span>EXPERIMENT / EXPORT</span><i class="ph ph-caret-right"></i></button><button type="button" class="setting-reset"><i class="ph ph-arrow-counter-clockwise"></i> RESET TO DEFAULT</button>');
+    this.settingsPanel=createDiv('<div class="setting-header">SIMULATION PARAMETERS</div>'+controls.slice(0,7).join('')+'<div class="setting-header">AUDIO LEVELS</div>'+controls.slice(7).join('')+'<div class="setting-header setting-research-header">OBSERVATION</div><button type="button" class="setting-action sy-inspection-setting" id="setting-inspection" aria-pressed="true"><i class="ph ph-users-three"></i><span>POPULATION INSPECTION</span><span class="sy-inspection-state" data-inspection-state>ON</span></button><button type="button" class="setting-action" id="setting-hud" aria-pressed="false"><i class="ph ph-eye-slash"></i><span>HIDE HUD</span><i class="ph ph-caret-right"></i></button><div class="setting-header setting-research-header">SNAPSHOT</div><button type="button" class="setting-action" data-snapshot="full"><i class="ph ph-camera"></i><span>WITH HUD</span><i class="ph ph-download-simple"></i></button><button type="button" class="setting-action" data-snapshot="clean"><i class="ph ph-image"></i><span>CLEAN</span><i class="ph ph-download-simple"></i></button><div class="setting-header setting-research-header">VIDEO RECORDING</div><div class="sy-record-policy" tabindex="0" aria-describedby="sy-record-info"><input type="checkbox" checked disabled aria-label="Without HUD"><span>WITHOUT HUD</span><i class="ph ph-info" aria-hidden="true"></i><span id="sy-record-info" role="tooltip">Videos are recorded without UI elements. Active map overlays remain visible. Audio is not recorded.</span></div><div class="sy-record-durations" role="group" aria-label="Recording duration"><button type="button" data-duration="5" aria-pressed="false">5s</button><button type="button" data-duration="10" aria-pressed="true">10s</button><button type="button" data-duration="30" aria-pressed="false">30s</button><button type="button" data-duration="60" aria-pressed="false">1m</button></div><button type="button" class="setting-action sy-record-start" data-record><i class="ph ph-record"></i><span>RECORD VIDEO</span><span class="sy-record-length">10s</span></button><div class="setting-header setting-research-header">RESEARCH</div><button type="button" class="setting-action" data-research><i class="ph ph-flask"></i><span>EXPERIMENT / EXPORT</span><i class="ph ph-caret-right"></i></button><button type="button" class="setting-reset"><i class="ph ph-arrow-counter-clockwise"></i> RESET TO DEFAULT</button>');
     this.settingsPanel.class('settings-panel pointer-events-auto');
     this.settingsPanel.parent(this.uiContainer);
     const root=this.settingsPanel.elt;
@@ -347,6 +347,15 @@ class UIManager {
       soundManager.playClick();
     });
 
+    root.querySelector('#setting-hud').onclick=()=>this.setHudHidden(true);
+    for(const button of root.querySelectorAll('[data-snapshot]'))button.onclick=()=>this.takeSnapshot(button.dataset.snapshot);
+    this.recordDuration=10;
+    for(const button of root.querySelectorAll('[data-duration]'))button.onclick=()=>{
+      this.recordDuration=Number(button.dataset.duration);
+      for(const b of root.querySelectorAll('[data-duration]'))b.setAttribute('aria-pressed',String(b===button));
+      root.querySelector('.sy-record-length').textContent=this.recordDuration===60?'1m':this.recordDuration+'s';
+    };
+    root.querySelector('[data-record]').onclick=()=>this.startRecording(this.recordDuration);
     root.querySelector('[data-research]').onclick=()=>this.openResearch();
     setTimeout(() => {
         if (soundManager && soundManager.isMusicMuted) {
@@ -357,6 +366,117 @@ class UIManager {
              if (icon) icon.classList.replace('ph-speaker-high', 'ph-speaker-slash');
         }
     }, 100);
+  }
+
+  setHudHidden(hidden){
+    this.hudHidden=!!hidden&&simulation.state===2;
+    if(this.hudHidden){
+      this.settingsPanel?.elt.classList.remove('active');
+      this.armed=null;this.syncInterventions();
+      if(typeof finishObjectDrag==='function')finishObjectDrag();
+    }
+    document.body.classList.toggle('sy-hud-hidden',this.hudHidden);
+    this.settingsPanel?.elt.querySelector('#setting-hud')?.setAttribute('aria-pressed',String(this.hudHidden));
+    if(!this.hudHidden){this.layoutMobile?.();this.layoutMapDock?.();this.layoutToast?.();}
+    if(simulation.isPaused&&typeof redraw==='function')redraw();
+  }
+
+  startRecording(seconds){
+    if(this.recording||this.snapshotBusy||simulation.state!==2||![5,10,30,60].includes(seconds))return;
+    const canvas=document.getElementById('sy-world');
+    if(!canvas?.captureStream||typeof MediaRecorder==='undefined'){this.showWarning('VIDEO RECORDING NOT SUPPORTED');return;}
+    let stream,recorder;
+    try{
+      stream=canvas.captureStream(30);
+      const types=['video/mp4;codecs=avc1.42001f','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+      for(const mimeType of types){
+        if(!MediaRecorder.isTypeSupported(mimeType))continue;
+        try{recorder=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:8000000});break;}catch(e){}
+      }
+      if(!recorder)recorder=new MediaRecorder(stream);
+      const start=performance.now(),run=simulation.environment,t=Math.floor(simulation.timer);
+      const name='sy-01_g'+String(simulation.maxGenerations).padStart(2,'0')+'_'+String(Math.floor(t/60)).padStart(2,'0')+'m'+String(t%60).padStart(2,'0')+'s_'+(simulation.prey.length+simulation.predators.length)+'-agents';
+      const badge=document.createElement('button');badge.type='button';badge.className='sy-record-indicator';badge.setAttribute('aria-label','Stop video recording');badge.title='Stop recording';badge.innerHTML='<span class="sy-record-dot"></span><span data-record-time>00:00</span><i class="ph ph-stop" aria-hidden="true"></i>';
+      const state={recorder,stream,badge,run,start,seconds,name,chunks:[],timer:null,failed:false};
+      this.recording=state;
+      const finish=()=>{
+        clearInterval(state.timer);
+        badge.remove();
+        stream.getTracks().forEach(track=>track.stop());
+        if(this.recording===state)this.recording=null;
+        if(state.failed)return;
+        try{
+          const mime=recorder.mimeType||state.chunks[0]?.type||'video/webm';
+          const blob=new Blob(state.chunks,{type:mime});
+          if(!blob.size)throw Error('Empty recording');
+          const extension=mime.includes('mp4')?'mp4':'webm';
+          const url=URL.createObjectURL(blob),a=document.createElement('a');
+          a.href=url;a.download=name+'_clean.'+extension;document.body.appendChild(a);a.click();a.remove();
+          setTimeout(()=>URL.revokeObjectURL(url),30000);
+          this.showWarning('VIDEO DOWNLOAD REQUESTED');
+        }catch(error){console.error(error);this.showWarning('VIDEO RECORDING FAILED');}
+      };
+      recorder.ondataavailable=e=>{if(e.data.size)state.chunks.push(e.data);};
+      recorder.onerror=e=>{state.failed=true;console.error(e.error||e);this.stopRecording();this.showWarning('VIDEO RECORDING FAILED');};
+      recorder.onstop=finish;
+      badge.onclick=()=>this.stopRecording();
+      recorder.start(250);
+      this.settingsPanel.elt.classList.remove('active');
+      document.body.appendChild(badge);
+      state.timer=setInterval(()=>{
+        const elapsed=(performance.now()-start)/1000;
+        const remaining=Math.max(0,Math.ceil(seconds-elapsed));
+        badge.querySelector('[data-record-time]').textContent=String(Math.floor(remaining/60)).padStart(2,'0')+':'+String(remaining%60).padStart(2,'0');
+        if(elapsed>=seconds||simulation.state!==2||simulation.environment!==run)this.stopRecording();
+      },100);
+      badge.querySelector('[data-record-time]').textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
+      if(simulation.isPaused){simulation.togglePause();const icon=document.querySelector('#btn-pause i');if(icon){icon.classList.remove('ph-play');icon.classList.add('ph-pause');}}
+    }catch(error){
+      console.error(error);
+      if(this.recording){this.recording.failed=true;this.stopRecording();}
+      else stream?.getTracks().forEach(track=>track.stop());
+      this.showWarning('VIDEO RECORDING FAILED');
+    }
+  }
+
+  stopRecording(){
+    const state=this.recording;if(!state)return;
+    clearInterval(state.timer);
+    state.badge.disabled=true;
+    if(state.recorder.state!=='inactive'){try{state.recorder.stop();return;}catch(error){console.error(error);}}
+    state.badge.remove();state.stream.getTracks().forEach(track=>track.stop());
+    if(this.recording===state)this.recording=null;
+  }
+
+  async takeSnapshot(mode){
+    if(this.snapshotBusy||this.recording||simulation.state!==2||!['full','clean'].includes(mode))return;
+    this.snapshotBusy=true;
+    const wasPaused=simulation.isPaused,settings=this.settingsPanel.elt,canvas=document.getElementById('sy-world');
+    settings.classList.remove('active');
+    this.armed=null;this.syncInterventions();
+    simulation.isPaused=true;
+    document.body.classList.add('sy-snapshot-busy');
+    try{
+      this.lastHUDUpdate=undefined;
+      redraw();
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      if(document.fonts?.ready)await document.fonts.ready;
+      const scale=Math.min(2,Math.sqrt(16777216/Math.max(1,innerWidth*innerHeight)),4096/Math.max(innerWidth,innerHeight));
+      const w=Math.round(innerWidth*scale),h=Math.round(innerHeight*scale);
+      let result;
+      if(mode==='clean'){
+        result=document.createElement('canvas');result.width=w;result.height=h;
+        const ctx=result.getContext('2d');ctx.drawImage(canvas,0,0,w,h);
+      }else{
+        if(typeof html2canvas!=='function')throw Error('Snapshot renderer unavailable');
+        result=await html2canvas(document.body,{scale,width:innerWidth,height:innerHeight,windowWidth:innerWidth,windowHeight:innerHeight,scrollX:0,scrollY:0,backgroundColor:Config.theme[this.theme].background,logging:false,useCORS:true,ignoreElements:el=>el===settings||el.id==='sy-onboarding'||el.classList?.contains('sy-toast')||el.classList?.contains('sy-record-indicator'),onclone:doc=>{doc.body.classList.remove('sy-hud-hidden');doc.querySelectorAll('.sy-snapshot-busy').forEach(el=>el.classList.remove('sy-snapshot-busy'));}});
+      }
+      const blob=await new Promise((resolve,reject)=>result.toBlob(b=>b?resolve(b):reject(Error('PNG encoding failed')),'image/png'));
+      const t=Math.floor(simulation.timer),name='sy-01_g'+String(simulation.maxGenerations).padStart(2,'0')+'_'+String(Math.floor(t/60)).padStart(2,'0')+'m'+String(t%60).padStart(2,'0')+'s_'+(simulation.prey.length+simulation.predators.length)+'-agents_'+mode+'.png';
+      const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+      this.showWarning('SNAPSHOT SAVED');
+    }catch(error){console.error(error);this.showWarning('SNAPSHOT FAILED');}
+    finally{simulation.isPaused=wasPaused;this.snapshotBusy=false;document.body.classList.remove('sy-snapshot-busy');if(!wasPaused)loop();else redraw();}
   }
 
   downloadResearch(format='json'){
@@ -371,8 +491,9 @@ class UIManager {
     const wasRunning=simulation.state===2&&!simulation.isPaused;
     if(wasRunning){simulation.isPaused=true;try{soundManager.pause();}catch(e){}}
     const theme=Config.theme[Config.theme.current],el=document.createElement('div');el.id='sy-restart-confirm';el.className='sy-research-overlay';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');
+    el.setAttribute('aria-labelledby','sy-research-title');
     el.style.setProperty('--research-bg',theme.background);el.style.setProperty('--research-fg',theme.text);
-    el.innerHTML='<section><h2>RESEARCH</h2><p>Start a seeded experiment using current simulation settings. This replaces the current run.</p><form><label>Seed<input name="seed" type="number" min="0" max="4294967295" step="1" required></label><label>Initial prey<input name="prey" type="number" min="0" max="800" step="1" required></label><label>Initial predators<input name="predators" type="number" min="0" max="200" step="1" required></label><small>Same seed, viewport, parameters and interventions are required for reproduction.</small><div role="status" data-error></div><button type="submit">START EXPERIMENT</button></form><div class="sy-research-exports"><h3>EXPORT CURRENT RUN</h3><button data-export="json">COMPLETE DATA · JSON</button><button data-export="history">POPULATION HISTORY · CSV</button><button data-export="genealogy">GENEALOGY · CSV</button><button data-export="agents">LIVING AGENTS · CSV</button><button data-export="genetics">GENETIC DIVERSITY · CSV</button></div><button data-close>CLOSE</button></section>';
+    el.innerHTML='<section><header class="sy-research-heading"><h2 id="sy-research-title">RESEARCH</h2><button type="button" data-close aria-label="Close research" title="Close"><span aria-hidden="true">×</span></button></header><p>Start a seeded experiment using current simulation settings. This replaces the current run.</p><form><label>Seed<input name="seed" type="number" min="0" max="4294967295" step="1" required></label><label>Initial prey<input name="prey" type="number" min="0" max="800" step="1" required></label><label>Initial predators<input name="predators" type="number" min="0" max="200" step="1" required></label><small>Same seed, viewport, parameters and interventions are required for reproduction.</small><div role="status" data-error></div><button type="submit">START EXPERIMENT</button></form><div class="sy-research-exports"><h3>EXPORT CURRENT RUN</h3><button data-export="json">COMPLETE DATA · JSON</button><button data-export="history">POPULATION HISTORY · CSV</button><button data-export="genealogy">GENEALOGY · CSV</button><button data-export="agents">LIVING AGENTS · CSV</button><button data-export="genetics">GENETIC DIVERSITY · CSV</button></div></section>';
     document.body.appendChild(el);
     const form=el.querySelector('form'),setup=simulation.runSetup||{};
     form.elements.seed.value=setup.seed??Math.floor(Math.random()*4294967296);
@@ -617,7 +738,7 @@ class UIManager {
     ['ph-hand','Move objects','Drag movable square objects to modify the environment. Walls and solid terrain remain fixed.'],
     ['ph-users-three','Map modes','Use the map mode icons in the population panel or mobile analytics drawer to view communities, roles, family or genetic clusters.'],
     ['ph-pause','Pause / resume','Use the top toolbar to pause or resume observation. Inspection and interventions remain available while paused.'],
-    ['ph-gear','Settings & research','Adjust simulation parameters, toggle inspection, start seeded experiments and export research data.']
+    ['ph-gear','Settings & research','Adjust parameters, hide the HUD, download snapshots, run seeded experiments and export data. Tap the map to restore a hidden HUD.']
   ];
   static observerControlsMarkup(){
     return this.observerControls.map(([icon,title,description])=>'<div class="sy-about-control"><div class="sy-about-control-icon"><i class="ph '+icon+'" aria-hidden="true"></i></div><div><h4>'+title+'</h4><p>'+description+'</p></div></div>').join('');
@@ -779,6 +900,8 @@ class UIManager {
 
   updateVisibility(state) {
     const isSimOrEnd = state === 2;
+    if(state!==2&&this.recording)this.stopRecording();
+    if(state!==2&&this.hudHidden)this.setHudHidden(false);
     if(this.touchBar)this.touchBar.elt.hidden=state!==2;
     if(this.globalBar)this.globalBar.hidden=state!==2;
     if(state!==2){this.armed=null;this.syncInterventions();this.setAnalytics(false);}
@@ -816,6 +939,7 @@ class UIManager {
     this.applyTheme();
     this.updateThemeColors();
     if(simulation.state===2)this.updatePopulationColors();
+    if(simulation.isPaused)redraw();
   }
 
   applyTheme() {

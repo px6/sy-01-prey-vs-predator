@@ -80,6 +80,7 @@ function draw() {
 }
 
 function keyPressed(event){
+  if(event?.key==='Escape'&&uiManager?.hudHidden){uiManager.setHudHidden(false);return false;}
   if(event?.key==='Escape'&&uiManager?.armed){uiManager.armed=null;uiManager.syncInterventions();return false;}
 }
 let touchSelection=null;
@@ -95,6 +96,8 @@ function mobileControls(){return window.matchMedia('(any-pointer:coarse),(max-wi
 function installTouchControls(canvas){
   canvas.addEventListener('pointerdown',e=>{
     if(e.isPrimary===false||e.button>0||simulation?.state!==2||document.getElementById('sy-restart-confirm')||document.getElementById('about-overlay')?.classList.contains('visible'))return;
+    if(uiManager?.snapshotBusy)return;
+    if(uiManager?.hudHidden){e.preventDefault();touchSelection=null;uiManager.setHudHidden(false);return;}
     if(objectDrag)return;
     const env=simulation.environment,p=mapPointer(canvas,e),o=env.pickObject?.(p.x,p.y,e.pointerType==='touch'?10:4);
     if(o&&env.beginObjectDrag(o)){
@@ -107,6 +110,7 @@ function installTouchControls(canvas){
   });
   canvas.addEventListener('pointermove',e=>{
     if(objectDrag){const d=objectDrag;if(d.id!==e.pointerId)return;if(d.env!==simulation.environment||simulation.state!==2||document.getElementById('sy-restart-confirm')){finishObjectDrag();return;}e.preventDefault();const p=mapPointer(canvas,e);d.env.dragObject(d.object,p.x+d.dx,p.y+d.dy,[...simulation.prey,...simulation.predators]);if(simulation.isPaused)redraw();return;}
+    if(uiManager?.hudHidden||uiManager?.snapshotBusy)return;
     if(e.pointerType==='mouse'&&canvas.style&&!uiManager?.armed){const p=mapPointer(canvas,e);canvas.style.cursor=simulation?.state===2&&simulation.environment.pickObject?.(p.x,p.y)?'grab':'';}
   });
   for(const name of ['pointercancel','lostpointercapture'])canvas.addEventListener(name,e=>{if(objectDrag&&(!e||e.pointerId===objectDrag.id))finishObjectDrag();touchSelection=null;});
@@ -132,7 +136,7 @@ function updateObjectTooltip(){
   const canvas=document.getElementById('sy-world'),r=canvas?.getBoundingClientRect();
   const x=(r?.left||0)+mouseX,y=(r?.top||0)+mouseY;
   const overCanvas=document.elementFromPoint(x,y)===canvas;
-  const info=simulation.state===2&&overCanvas&&!inspector.hovered?simulation.environment.inspectAt(mouseX,mouseY):null;
+  const info=simulation.state===2&&!uiManager?.hudHidden&&!uiManager?.snapshotBusy&&overCanvas&&!inspector.hovered?simulation.environment.inspectAt(mouseX,mouseY):null;
   if(!info){objectTooltip.style.display='none';return;}
   const theme=Config.theme[Config.theme.current];
   objectTooltip.style.background=theme.background;objectTooltip.style.color=theme.text;
