@@ -174,9 +174,9 @@ class Agent {
       this.acceleration.mult(.25);this.wander(.45);this.foodTarget=null;
     }
   }
-  metabolize(base) {
+  metabolize(base,multiplier=1) {
     const speedSq = this.velocity.x*this.velocity.x+this.velocity.y*this.velocity.y;
-    this.energy -= (base*(.65+.35*this.vitality) + .13*speedSq + .035*this.size + .001*this.dna.sense)/60/this.dna.efficiency;
+    this.energy -= (base*(.65+.35*this.vitality) + .13*speedSq + .035*this.size + .001*this.dna.sense)/60/this.dna.efficiency*multiplier;
     if(this.energy>65&&simulation.timer-this.lastInjury>8)this.health=Math.min(100,this.health+.10*this.vitality);
     return this.energy > 0 && this.health>0;
   }

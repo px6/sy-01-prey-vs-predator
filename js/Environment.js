@@ -4,25 +4,41 @@ class Environment {
     this.w=w;this.h=h;
     this.food=[];this.obstacles=[];this.walls=[];this.objects=[];
     const scale=Math.min(w,h);
-    for(let i=0;i<Math.max(3,Math.min(9,Math.floor(w*h/90000)));i++){
-      const r=random(scale*.025,scale*.06);
-      const x=random(r+10,w-r-10),y=random(r+10,h-r-10);
-      if(!this.obstacles.some(o=>Math.hypot(o.x-x,o.y-y)<o.r+r+35))this.obstacles.push({x,y,r});
+    this.doorways=[];
+    // Randomized layouts in four separate regions. Keep structures compact
+    // and reserve clear corridors between regions.
+    const wall=(x1,y1,x2,y2)=>this.walls.push({x1,y1,x2,y2,r:3});
+    const regions=[{x:.08,y:.08},{x:.55,y:.08},{x:.08,y:.55},{x:.55,y:.55}];
+    for(let i=regions.length-1;i>0;i--){const j=Math.floor(random(i+1));[regions[i],regions[j]]=[regions[j],regions[i]];}
+    const size=Math.min(w,h);
+    for(let i=0;i<regions.length;i++){
+      const zone=regions[i],rw=Math.min(w*.28,Math.max(52,size*random(.105,.18))),rh=Math.min(h*.28,Math.max(52,size*random(.105,.18)));
+      if(rw<40||rh<40)continue;
+      const x=zone.x*w+random(0,Math.max(0,w*.37-rw)),y=zone.y*h+random(0,Math.max(0,h*.37-rh));
+      // Rotate/reflect each local structure independently without leaving its bounds.
+      const flipX=random()<.5,flipY=random()<.5,swap=random()<.5;
+      const point=(u,v)=>{if(swap)[u,v]=[v,u];return {x:x+(flipX?1-u:u)*rw,y:y+(flipY?1-v:v)*rh};};
+      const edge=(u,v,U,V)=>{const a=point(u,v),b=point(U,V);wall(a.x,a.y,b.x,b.y);};
+      if(i<2){
+        edge(0,0,0,1);edge(0,1,1,1);edge(1,1,1,.48);
+      }else{
+        const gap=Math.min(.85,Math.max(.45,34/(swap?rh:rw)));
+        edge(0,0,1,0);edge(0,0,0,1);edge(1,0,1,1);
+        edge(0,1,.5-gap/2,1);edge(.5+gap/2,1,1,1);
+        const door=point(.5,1);this.doorways.push({...door,r:Math.max(20,gap*(swap?rh:rw)/2+8)});
+      }
     }
-    // Open-ended maze and rooms; no scripted purpose or agent destination.
-    const wall=(x1,y1,x2,y2)=>this.walls.push({x1:x1*w,y1:y1*h,x2:x2*w,y2:y2*h,r:3});
-    wall(.29,.18,.29,.43);wall(.29,.43,.48,.43);wall(.48,.43,.48,.32);
-    wall(.53,.57,.72,.57);wall(.72,.57,.72,.83);wall(.62,.83,.72,.83);
-    // Rooms with a doorway in the lower wall.
-    const room=(x,y,rw,rh)=>{wall(x,y,x+rw,y);wall(x,y,x,y+rh);wall(x+rw,y,x+rw,y+rh);
-      const mid=x+rw/2,gap=Math.min(rw*.75,Math.max(22/w,.018));
-      wall(x,y+rh,mid-gap/2,y+rh);wall(mid+gap/2,y+rh,x+rw,y+rh);};
-    room(.12,.62,.085,.12);room(.77,.19,.09,.12);
-    // Clear permanent circular terrain from walls and rooms.
-    this.obstacles=this.obstacles.filter(o=>!this.walls.some(b=>this.wallDistance(o,b).d<o.r+10));
-    for(let i=0;i<Math.max(4,Math.min(14,Math.floor(w*h/65000)));i++){
-      const p=this.openPoint(random(w),random(h),15);
-      if(p)this.objects.push({...p,r:random(8,15),vx:0,vy:0,fx:0,fy:0,mass:random(2,5)});
+    // Randomize within bounded free-space constraints, using the actual radius.
+    // Leave corridors wide enough for mature agents and reserve doorway clearance.
+    const obstacleCount=Math.max(2,Math.min(7,Math.floor(w*h/135000)));
+    const objectCount=Math.max(3,Math.min(10,Math.floor(w*h/95000)));
+    for(let i=0;i<obstacleCount;i++){
+      const r=random(Math.max(4,Math.min(10,scale*.012)),Math.max(5,Math.min(23,scale*.03)));
+      const p=this.terrainPoint(r,22);if(p)this.obstacles.push({...p,r});
+    }
+    for(let i=0;i<objectCount;i++){
+      const r=random(5,9),p=this.terrainPoint(r,18);
+      if(p)this.objects.push({...p,r,vx:0,vy:0,fx:0,fy:0,mass:random(2,5)});
     }
     const n=Math.max(30,Math.min(340,Math.round(w*h/2700)));
     for(let i=0;i<n;i++){
@@ -31,6 +47,18 @@ class Environment {
     }
     this.foodGrid=new SpatialGrid(24);
     this.foodGrid.rebuild(this.food.map(p=>({position:p,patch:p})));
+  }
+  terrainPoint(r,clearance){
+    const margin=r+clearance;
+    if(this.w<=margin*2||this.h<=margin*2)return null;
+    for(let i=0;i<80;i++){
+      const p={x:random(margin,this.w-margin),y:random(margin,this.h-margin)};
+      if(this.solidAt(p,r+clearance))continue;
+      if(this.objects.some(o=>Math.hypot(p.x-o.x,p.y-o.y)<r+o.r+clearance))continue;
+      if(this.doorways.some(d=>Math.hypot(p.x-d.x,p.y-d.y)<r+d.r+clearance))continue;
+      return p;
+    }
+    return null; // skip instead of forcing an obstructed placement
   }
   openPoint(x,y,r=5){
     for(let i=0;i<40;i++){

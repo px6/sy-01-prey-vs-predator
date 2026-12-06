@@ -16,7 +16,7 @@ class LifeCycle {
   static update(a,force=false){
     const t=simulation.timer;
     if(!force&&t<a.nextDevelopment)return;
-    const age=Math.max(0,t-a.birthTime),u=Math.min(1,age/a.lifespan);
+    const age=Math.max(0,t-a.birthTime-(a.agingDelay||0)),u=Math.min(1,age/a.lifespan);
     a.lifeStage=u<.10?'Infant':u<.25?'Juvenile':u<.40?'Young':u<.80?'Adult':'Elder';
     a.ageFraction=u;
     a.size=a.dna.size*this.curve(u,[[0,.40],[.10,.60],[.25,.90],[.40,1],[.80,1],[1,.85]]);
@@ -44,7 +44,9 @@ class LifeCycle {
       if(predator){if(!entry.removed)supply+=.3;}else supply+=p.amount/p.capacity*.35;
     }
     a.resourceAvailability=Math.min(1,supply);
-    a.effectiveFertility=a.fertility*(.65+.35*a.resourceAvailability)*Math.max(0,Math.min(1,(a.energy-45)/35))*(1-a.stress)*Math.min(1,a.health/80);
+    const balance=simulation.ecology.balance;
+    const factor=predator?(balance?.predFertility??1):(balance?.preyFertility??1);
+    a.effectiveFertility=Math.min(1,a.fertility*(.65+.35*a.resourceAvailability)*Math.max(0,Math.min(1,(a.energy-45)/35))*(1-a.stress)*Math.min(1,a.health/80)*factor);
   }
   static ready(a){
     const c=this.reproductionConfig(a),t=simulation.timer;
@@ -118,7 +120,7 @@ class LifeCycle {
       }
       if(a.ageFraction>=.25)a.parentAgents=[];
     }
-    if(!['Exploring','Resting'].includes(a.behavior))return false;
+    if(!['Exploring','Resting','Conserving energy'].includes(a.behavior))return false;
     const relatives=a.ageFraction<.25?a.parentAgents:a.dependentChildren;
     let target=null,best=Infinity;
     for(const b of relatives){if(b.removed)continue;const d=(a.position.x-b.position.x)**2+(a.position.y-b.position.y)**2;if(d<best&&!simulation.environment.blocked(a.position,b.position)){target=b;best=d;}}

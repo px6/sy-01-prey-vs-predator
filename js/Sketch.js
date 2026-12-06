@@ -6,6 +6,42 @@ let configData;
 
 let touchStartTime = 0;
 let longPressTriggered = false;
+let removalHold=null;
+let removalFrame=0;
+// Rapid accelerating repeat, bounded to keep removal work predictable.
+function removalRate(seconds){return Math.min(160,8*Math.pow(2,Math.max(0,seconds-.25)*2));}
+function cancelRemovalHold(){removalHold=null;if(removalFrame){cancelAnimationFrame(removalFrame);removalFrame=0;}}
+function removalAllowed(){return simulation?.state===2&&!inspector?.active()&&!document.getElementById('sy-restart-confirm');}
+function removeObserverAgent(){
+  if(!removalAllowed())return;
+  simulation.removeRandomAgent();
+  if(simulation.isPaused){simulation.bodyGrid?.rebuild(simulation.prey,simulation.predators);if(simulation.state===2)simulation.checkGeneration?.();redraw();}
+}
+function beginRemovalHold(source){
+  if(!removalAllowed()||removalHold)return;
+  const now=performance.now();removeObserverAgent();
+  if(simulation.state!==2)return;
+  removalHold={source,start:now,next:now+250,environment:simulation.environment};
+  const frame=()=>{removalFrame=0;if(!removalHold)return;updateRemovalHold();if(removalHold)removalFrame=requestAnimationFrame(frame);};
+  removalFrame=requestAnimationFrame(frame);
+}
+function updateRemovalHold(now=performance.now()){
+  if(!removalHold)return;
+  if(!removalAllowed()||(removalHold.source!=='touch'&&!keyIsDown(32))||removalHold.environment!==simulation.environment){cancelRemovalHold();return;}
+  if(now<removalHold.next)return;
+  const rate=removalRate((now-removalHold.start)/1000);
+  const interval=1000/rate;
+  // Allow multiple removals per frame at high rates, without an unbounded catch-up burst.
+  const n=Math.min(8,1+Math.floor(Math.max(0,now-removalHold.next)/interval));
+  for(let i=0;i<n;i++){
+    if(!removalAllowed()||!(simulation.prey?.length+simulation.predators?.length>0)&&simulation.prey&&simulation.predators){cancelRemovalHold();return;}
+    removeObserverAgent();
+    if(!removalHold||simulation.state!==2){cancelRemovalHold();return;}
+  }
+  removalHold.next=Math.max(now-interval,removalHold.next+n*interval);
+}
+window.addEventListener('blur',cancelRemovalHold);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelRemovalHold();});
 
 // global error handler for debugging on screen
 window.onerror = function(msg, url, line, col, error) {
@@ -22,7 +58,9 @@ function setup() {
   
   // create canvas first
   pixelDensity(1);
-  createCanvas(windowWidth, windowHeight);
+  const surface=createCanvas(windowWidth, windowHeight);
+  surface.elt.id='sy-world';
+  installTouchControls(surface.elt);
 
   // initialize managers
   uiManager = new UIManager();
@@ -92,6 +130,7 @@ function draw() {
               }
           }
 
+
           simulation.update();
           simulation.display();
           inspector.render();
@@ -109,6 +148,7 @@ function draw() {
 }
 
 function mousePressed(event) {
+  if(mobileControls()||event?.pointerType==='touch'||event?.pointerType==='pen'||event?.sourceCapabilities?.firesTouchEvents||performance.now()<lastTouchAt+700)return;
   if (event && event.target.tagName !== 'CANVAS') return;
   if (simulation.state === 2 && inspector.active()) { touchStartTime=0; longPressTriggered=true; inspector.select(mouseX,mouseY); if(simulation.isPaused) redraw(); return; }
 
@@ -138,6 +178,7 @@ function mousePressed(event) {
 }
 
 function mouseReleased(event) {
+  if(event?.pointerType==='touch'||event?.sourceCapabilities?.firesTouchEvents||performance.now()<lastTouchAt+700)return;
   if (inspector.active()) { touchStartTime=0; longPressTriggered=false; return; }
   if (event && event.target.tagName !== 'CANVAS') return;
   
@@ -154,16 +195,49 @@ function mouseReleased(event) {
   }
 }
 
-function keyPressed() {
-  if(document.getElementById('sy-restart-confirm'))return;
-  if (keyCode === 32) { // spacebar
-    if (simulation && simulation.state === 2 && !simulation.isPaused && !inspector.active()) {
-      simulation.removeRandomAgent();
-    }
-  }
+function keyPressed(event) {
+  if(keyCode!==32)return;
+  // Do not hijack native keyboard interaction with settings or report controls.
+  const target=event?.target||document.activeElement;
+  if(target?.closest?.('input,textarea,select,button,[contenteditable="true"],a'))return;
+  if(!removalAllowed())return;
+  if(event?.repeat||removalHold)return false;
+  beginRemovalHold('keyboard');
+  return false;
+}
+function keyReleased(event){
+  if((keyCode===32||event?.code==='Space')&&removalHold?.source!=='touch')cancelRemovalHold();
 }
 
 
+let lastTouchAt=-Infinity;
+let touchSelection=null;
+function mobileControls(){return window.matchMedia('(any-pointer:coarse),(max-width:700px)').matches;}
+function installTouchControls(canvas){
+  canvas.addEventListener('pointerdown',e=>{
+    if(e.pointerType!=='touch'&&e.pointerType!=='pen'&&!mobileControls())return;
+    lastTouchAt=performance.now();e.preventDefault();
+    if(e.isPrimary===false||e.button>0||simulation?.state!==2)return;
+    const r=canvas.getBoundingClientRect();touchSelection={id:e.pointerId,x:e.clientX,y:e.clientY,environment:simulation.environment};
+    canvas.setPointerCapture?.(e.pointerId);
+  });
+  canvas.addEventListener('pointercancel',()=>{touchSelection=null;});
+  canvas.addEventListener('lostpointercapture',()=>{touchSelection=null;});
+  canvas.addEventListener('pointerup',e=>{
+    if(e.pointerType!=='touch'&&e.pointerType!=='pen'&&!mobileControls())return;
+    lastTouchAt=performance.now();e.preventDefault();
+    const p=touchSelection;touchSelection=null;
+    if(!p||p.id!==e.pointerId||p.environment!==simulation?.environment||simulation.state!==2||Math.hypot(e.clientX-p.x,e.clientY-p.y)>16)return;
+    const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*width/r.width,y=(e.clientY-r.top)*height/r.height;
+    if(inspector.active()){inspector.select(x,y);if(simulation.isPaused)redraw();return;}
+    if(simulation.isPaused)return;
+    const mode=uiManager.touchMode;
+    if(!mode)return;
+    const a=mode==='predator'?simulation.addPredator(x,y):simulation.addPrey(x,y);
+    if(a)soundManager.playSpawn();
+  });
+}
+function startTouchRemoval(){beginRemovalHold('touch');}
 let objectTooltip;
 function updateObjectTooltip(){
   if(!objectTooltip){
@@ -171,7 +245,7 @@ function updateObjectTooltip(){
     objectTooltip.style.cssText='position:fixed;z-index:95;pointer-events:none;display:none;padding:6px 9px;border:1px solid #8886;font:10px Helvetica,Arial,sans-serif;line-height:1.5;';
     document.body.appendChild(objectTooltip);
   }
-  const canvas=document.querySelector('canvas'),r=canvas?.getBoundingClientRect();
+  const canvas=document.getElementById('sy-world'),r=canvas?.getBoundingClientRect();
   const x=(r?.left||0)+mouseX,y=(r?.top||0)+mouseY;
   const overCanvas=document.elementFromPoint(x,y)===canvas;
   const info=simulation.state===2&&overCanvas&&!inspector.hovered?simulation.environment.inspectAt(mouseX,mouseY):null;

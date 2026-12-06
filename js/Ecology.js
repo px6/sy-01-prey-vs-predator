@@ -1,6 +1,23 @@
 // Observational model: does not modify any agent or population.
 class Ecology {
   constructor(){this.history=[];this.births={prey:0,predator:0};this.introductions={prey:0,predator:0};this.next=0;this.reference=null;this.reportHistory=[];this.reportStride=1;this.nextReport=0;this.foodIntegral=0;this.foodDuration=0;}
+  // Experimental population feedback, not a fitted ecological law.
+  // Smooth the response over 5 simulated seconds to avoid abrupt behavioral switches.
+  static pressure(prey,predators){
+    if(!predators)return {mode:'Abundant',hunt:78,rest:5,metabolism:1,aging:1,preyFertility:1,predFertility:1,effort:1};
+    const ratio=prey/predators;
+    if(ratio<.5)return {mode:'Critical scarcity',hunt:88,rest:2.5,metabolism:1.08,aging:1,preyFertility:.72,predFertility:.55,effort:1.15};
+    if(ratio<2.5)return {mode:'Conservation',hunt:48,rest:12,metabolism:.65,aging:.82,preyFertility:1.25,predFertility:.72,effort:.85};
+    return {mode:'Abundant',hunt:78,rest:5,metabolism:1,aging:1,preyFertility:1,predFertility:1,effort:1};
+  }
+  updatePressure(s,dt){
+    const target=Ecology.pressure(s.prey.length,s.predators.length);
+    if(!this.balance)this.balance={...target};
+    const w=1-Math.exp(-dt/5);
+    for(const k of Object.keys(target))if(k!=='mode')this.balance[k]+=(target[k]-this.balance[k])*w;
+    this.balance.mode=target.mode;
+    return this.balance;
+  }
   sample(s,force=false){
     if(!force&&s.timer+1e-8<this.next)return;
     const p=s.prey.length,h=s.predators.length,food=s.environment.food;

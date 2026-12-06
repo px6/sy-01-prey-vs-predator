@@ -26,6 +26,7 @@ class UIManager {
 
     // controls bottom center
     this.createControls();
+    this.createTouchControls();
 
     // footer credits bottom right
     this.createFooter();
@@ -40,10 +41,10 @@ class UIManager {
   }
 
   guidanceMarkup() {
-    return `<div class="sy-control-guide">
+    return `<div class="sy-touch-guide">Use your limited samples to experiment with the ecosystem and intervene when necessary.</div><div class="sy-control-guide">
       <span><i class="ph-bold ph-mouse-left-click"></i> SPAWN PREY</span>
       <span><kbd>A</kbd> + <i class="ph-bold ph-mouse-left-click"></i> OR HOLD TO SPAWN PREDATOR</span>
-      <span><kbd>SPACE</kbd> REMOVE RANDOM AGENT</span>
+      <span><kbd>SPACE</kbd> REMOVE RANDOM AGENT · HOLD TO ACCELERATE</span>
       <span>POPULATION BUTTON · INSPECT AGENTS</span>
     </div>`;
   }
@@ -59,7 +60,7 @@ class UIManager {
       <p class="intro-first">Observe a living system of autonomous organisms competing for resources, reproducing, inheriting traits and adapting through experience.</p>
       <p>Your role is to observe and maintain ecological balance. Introduce organisms using limited samples when intervention is necessary. Each generational milestone earns additional samples of that species.</p>
       <div class="intro-controls">${this.guidanceMarkup()}</div>
-      <p class="intro-note">Extinction is possible. Reintroduce at least two organisms to restore a species while the simulation is active. This is an experimental model, not a prediction of real ecosystems.</p>
+      <p class="intro-note">Extinction is possible. Reintroduce compatible male and female organisms to restore a species while the simulation is active. This is an experimental model, not a prediction of real ecosystems.</p>
       <button class="intro-begin" id="sy-start">BEGIN SIMULATION</button>
     </div>`;
     if(!existing)document.body.appendChild(panel);
@@ -107,6 +108,7 @@ class UIManager {
       </section>`);
     this.overlay.id('cinematic-overlay');this.overlay.class('cinematic-overlay');this.overlay.parent(this.uiContainer);
     const root=this.overlay.elt,canvas=root.querySelector('#sy-report-image'),status=root.querySelector('#report-status');
+    window.addEventListener('resize',()=>{if(simulation?.state===3&&this.reportData){const portrait=window.matchMedia('(max-width:700px) and (orientation:portrait)').matches;if(root.classList.contains('report-portrait')!==portrait)this.renderReportLayout();}});
     const blob=()=>new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('PNG encoding failed')),'image/png'));
     root.querySelector('#report-copy').onclick=async()=>{
       soundManager.playClick();
@@ -121,7 +123,7 @@ class UIManager {
       try{const url=URL.createObjectURL(await blob()),a=document.createElement('a');a.href=url;a.download='SY-01-report-'+new Date().toISOString().replace(/[:.]/g,'-')+'.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);status.textContent='PNG EXPORTED';}
       catch(e){status.textContent='EXPORT FAILED · TRY AGAIN';}
     };
-    root.querySelector('#report-restart').onclick=()=>{soundManager.playClick();this.confirmRestart();};
+    root.querySelector('#report-restart').onclick=()=>{soundManager.playClick();if(simulation.state===3){simulation.start();const icon=document.querySelector('#btn-pause i');if(icon){icon.classList.remove('ph-play');icon.classList.add('ph-pause');}}};
   }
 
   createGuidance() {
@@ -130,7 +132,7 @@ class UIManager {
     this.guidanceDiv.style('position', 'absolute');
     this.guidanceDiv.style('bottom', '40px');
     this.guidanceDiv.style('left', '40px');
-    this.guidanceDiv.class('pointer-events-auto');
+    this.guidanceDiv.class('pointer-events-auto sy-desktop-guide');
   }
 
   createStatsCard() {
@@ -254,7 +256,7 @@ class UIManager {
 
   createSettingsPanel() {
     // music toggle button
-    this.musicToggleBtn = createDiv('<i class="ph-bold ph-music-note"></i>');
+    this.musicToggleBtn = createButton('<i class="ph-bold ph-music-note"></i>');this.musicToggleBtn.elt.setAttribute('aria-label','Toggle music');
     this.musicToggleBtn.class('settings-trigger pointer-events-auto');
     this.musicToggleBtn.parent(this.uiContainer);
     this.musicToggleBtn.style('position', 'absolute');
@@ -299,7 +301,7 @@ class UIManager {
     });
 
     // settings trigger
-    this.settingsBtn = createDiv('<i class="ph ph-gear"></i>');
+    this.settingsBtn = createButton('<i class="ph ph-gear"></i>');this.settingsBtn.elt.setAttribute('aria-label','Settings');
     this.settingsBtn.class('settings-trigger pointer-events-auto');
     this.settingsBtn.parent(this.uiContainer);
     this.settingsBtn.style('position', 'absolute');
@@ -415,13 +417,59 @@ class UIManager {
     }, 100);
   }
 
+  createTouchControls(){
+    this.touchMode=null;
+    this.touchBar=createDiv('<button type="button" data-mode="prey" aria-pressed="false"><span class="sy-action-title"><span class="touch-dot prey"></span>PREY</span><small id="touch-prey-count"></small></button><button type="button" data-mode="predator" aria-pressed="false"><span class="sy-action-title"><span class="touch-dot predator"></span>PREDATOR</span><small id="touch-predator-count"></small></button><button type="button" id="touch-remove" aria-label="Remove random agent; hold to accelerate"><span class="sy-action-title"><i class="ph ph-minus-circle"></i>REMOVE</span><small>RANDOM AGENT</small></button>');
+    this.touchBar.class('sy-touch-bar pointer-events-auto');this.touchBar.elt.hidden=true;this.touchBar.parent(this.uiContainer);
+    const root=this.touchBar.elt;
+    for(const b of root.querySelectorAll('[data-mode]'))b.onclick=()=>{
+      soundManager.playClick();const mode=b.dataset.mode;
+      if(inspector?.active())inspector.button.click();
+      this.touchMode=this.touchMode===mode?null:mode;
+      for(const q of root.querySelectorAll('[data-mode]'))q.setAttribute('aria-pressed',String(q.dataset.mode===this.touchMode));
+      this.touchBar.elt.dataset.hint=this.touchMode?'TAP THE MAP TO INTRODUCE '+this.touchMode.toUpperCase():'SELECT A SPECIES';
+    };
+    const remove=root.querySelector('#touch-remove');
+    remove.addEventListener('pointerdown',e=>{if(e.button>0||e.isPrimary===false)return;
+      if(inspector?.active())inspector.button.click();e.preventDefault();remove.setPointerCapture?.(e.pointerId);startTouchRemoval();});
+    for(const name of ['pointerup','pointercancel','lostpointercapture'])remove.addEventListener(name,()=>{if(removalHold?.source==='touch')cancelRemovalHold();});
+    remove.addEventListener('click',e=>{if(e.detail===0&&removalAllowed())removeObserverAgent();});
+    this.touchAbout=document.createElement('button');this.touchAbout.className='control-btn sy-touch-about';this.touchAbout.title='About';this.touchAbout.setAttribute('aria-label','About SY-01');this.touchAbout.innerHTML='<i class="ph ph-info"></i>';this.touchAbout.onclick=()=>{soundManager.playClick();this.showAbout();};this.controlsDiv.elt.appendChild(this.touchAbout);
+    this.statsCard.elt.id='sy-stats-card';
+    const card=this.statsCard.elt;
+    const details=document.createElement('div');details.className='sy-stats-details';details.id='sy-population-details';
+    for(const child of Array.from(card.children).slice(2))details.appendChild(child);
+    card.appendChild(details);
+    const expand=document.createElement('button');expand.className='sy-stats-expand';expand.type='button';expand.textContent='DETAILS +';expand.setAttribute('aria-expanded','false');expand.setAttribute('aria-controls',details.id);card.appendChild(expand);
+    this.bindStatsExpansion(card,details,expand);
+    this.touchBar.elt.dataset.hint='SELECT A SPECIES';
+    this.touchUrl=createDiv('<a href="https://simulation01.vrsm.cc">simulation01.vrsm.cc</a>');this.touchUrl.class('sy-touch-url pointer-events-auto');this.touchUrl.parent(this.uiContainer);
+    this.guidanceDiv?.elt?.classList.add('sy-desktop-guide');
+    this.footerDiv?.elt?.classList.add('sy-desktop-footer');
+  }
+
+  bindStatsExpansion(card,details,button){
+    let open=false,lastPointer=-Infinity;
+    const toggle=()=>{
+      open=!open;card.classList.toggle('expanded',open);
+      button.textContent=open?'DETAILS −':'DETAILS +';
+      button.setAttribute('aria-expanded',String(open));
+      details.dataset.open=String(open);
+      try{soundManager.playClick();}catch(e){console.warn(e);}
+    };
+    details.dataset.open='false';
+    button.addEventListener('pointerdown',e=>{e.stopPropagation();});
+    button.addEventListener('pointerup',e=>{if(e.button>0||e.isPrimary===false)return;e.preventDefault();e.stopPropagation();lastPointer=performance.now();toggle();});
+    button.addEventListener('click',e=>{e.stopPropagation();if(performance.now()-lastPointer<700)return;toggle();});
+  }
+
   createFooter() {
     this.footerDiv = createDiv(`
       <a href="https://pax.red" target="_blank" class="footer-link pointer-events-auto">PAX RED <i class="ph-bold ph-arrow-up-right footer-arrow"></i></a>
       <a href="https://github.com/px6/sy-01-prey-vs-predator" target="_blank" class="footer-link pointer-events-auto">GITHUB <i class="ph-bold ph-arrow-up-right footer-arrow"></i></a>
       <a href="#" id="about-link" class="footer-link pointer-events-auto">ABOUT <i class="ph-bold ph-info footer-arrow"></i></a>
     `);
-    this.footerDiv.class('footer pointer-events-auto');
+    this.footerDiv.class('footer pointer-events-auto sy-desktop-footer');
     this.footerDiv.parent(this.uiContainer);
     this.footerDiv.style('position', 'absolute');
     this.footerDiv.style('bottom', '24px');
@@ -543,6 +591,7 @@ class UIManager {
 
   update(preyCount, predatorCount, timerValue) {
     const now=performance.now();
+    if(this.touchBar){const p=this.touchBar.elt.querySelector('#touch-prey-count'),h=this.touchBar.elt.querySelector('#touch-predator-count');p.textContent=simulation.userSamples.prey+' LEFT';h.textContent=simulation.userSamples.predator+' LEFT';const disabled=simulation.state!==2||preyCount+predatorCount===0;this.touchBar.elt.querySelector('#touch-remove').disabled=disabled;}
     if(this.lastUIState!==simulation.state){this.updateVisibility(simulation.state);this.lastUIState=simulation.state;}
     if(this.lastHUDUpdate!==undefined && now-this.lastHUDUpdate<250 && simulation.state===2)return;
     this.lastHUDUpdate=now;
@@ -591,18 +640,28 @@ class UIManager {
     const info=document.getElementById('eco-info');if(info)info.textContent='FOOD '+Math.round(last.food*100)+'% · KILLS '+last.kills;
   }
 
+  renderReportLayout(){
+    if(!this.reportData)return;
+    const overlay=document.getElementById('cinematic-overlay');if(!overlay)return;
+    const portrait=window.matchMedia('(max-width:700px) and (orientation:portrait)').matches;
+    overlay.classList.toggle('report-portrait',portrait);
+    ScientificReport.render(overlay.querySelector('#sy-report-image'),this.reportData,portrait);
+  }
   showCinematicEnd(data) {
     const overlay=document.getElementById('cinematic-overlay');
     if(!overlay)return;
     this.reportData=ScientificReport.collect(simulation);
-    ScientificReport.render(overlay.querySelector('#sy-report-image'),this.reportData);
+    this.renderReportLayout();
     overlay.querySelector('#report-status').textContent='';
     overlay.classList.add('visible');overlay.scrollTop=0;
   }
 
   updateVisibility(state) {
     // 1 title 2 sim 3 end
-    const isSimOrEnd = state === 2 || state === 3;
+    const isSimOrEnd = state === 2;
+    if(this.touchBar)this.touchBar.elt.hidden=state!==2;
+    if(this.touchUrl)this.touchUrl.elt.hidden=state!==2;
+    if(state!==2)this.settingsPanel?.elt.classList.remove('active');
     
     if (this.statsCard) this.statsCard.style('display', isSimOrEnd ? 'flex' : 'none');
     if (this.controlsDiv) this.controlsDiv.style('display', isSimOrEnd ? 'flex' : 'none');
@@ -639,6 +698,7 @@ class UIManager {
 
   applyTheme() {
     const colors = Config.theme[this.theme];
+    document.body.style.setProperty('--touch-bg',colors.background);
     document.body.style.backgroundColor = colors.background;
     document.body.style.color = colors.text;
     if(this.settingsPanel){this.settingsPanel.elt.style.setProperty('--settings-bg',colors.background);this.settingsPanel.elt.style.setProperty('--settings-fg',colors.text);this.settingsPanel.elt.style.setProperty('--settings-muted',colors.ui);}

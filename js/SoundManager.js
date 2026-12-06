@@ -14,25 +14,14 @@ class SoundManager {
     this.currentTrack = null;
     this.fadeTimer = null;
     
-    // audio optimization stack management
-    this.activeStacks = {
-        spawn: [],
-        eat: [],
-        kill: [],
-        despawn: []
-    };
-    
-    // global voice counter
-    this.totalActiveVoices = 0;
-    this.voiceResetTime = 0;
-    
-    // initial config from default
-    this.MAX_STACKS = Config.audio.optimization.maxStacksNormal;
-    this.STACK_WINDOW = Config.audio.optimization.stackWindowNormal;
-    this.isThrottled = false;
-    
-    // warning debounce
-    this.lastAudioWarningTime = 0;
+    this.voices=new Map();
+    this.lastEvent=new Map();
+    this.transitionTimers=new Map();
+    this.isThrottled=false;
+    this.sfxScale=1;
+    this.nativeVoices=new Map();this.effectGains=new Map();
+    this.musicScale=.75;
+
   }
 
   preload() {
@@ -62,278 +51,101 @@ class SoundManager {
     ];
   }
 
-  setup() {
-    // set play modes
-    if (this.soundtrack) this.soundtrack.playMode('restart');
-    if (this.outro) this.outro.playMode('restart');
-
-    // normalize levels
-    if (this.soundtrack) this.soundtrack.setVolume(Config.audio.musicVolume);
-    if (this.outro) this.outro.setVolume(0);
-    
-    const sfxVol = Config.audio.sfxVolume;
-    
-    // apply boosts
-    const tapVol = sfxVol * (Config.audio.tapVolumeBoost || 1.0);
-    const clickVol = sfxVol * (Config.audio.clickVolumeBoost || 1.0);
-    const killVol = sfxVol * (Config.audio.killVolumeBoost || 1.0);
-    const spawnVol = sfxVol * (Config.audio.spawnVolumeBoost || 1.0);
-    const despawnVol = sfxVol * (Config.audio.despawnVolumeBoost || 1.0);
-    const nomnomVol = sfxVol * (Config.audio.nomnomVolumeBoost || 1.0);
-
-    if (this.tapSound) this.setGain(this.tapSound, tapVol);
-    if (this.clickSound) this.setGain(this.clickSound, clickVol);
-    if (this.killSound) this.setGain(this.killSound, killVol);
-    
-    // spawn sounds volume
-    if (this.spawnSounds) {
-        this.spawnSounds.forEach(s => this.setGain(s, spawnVol));
-    }
-    
-    // despawn sound volume
-    if (this.despawnSound) this.setGain(this.despawnSound, despawnVol);
-    if (this.glitchSound) this.setGain(this.glitchSound, sfxVol * (Config.audio.glitchVolumeBoost || 1.0));
-
-    if (this.nomnomSounds) {
-        this.nomnomSounds.forEach(s => this.setGain(s, nomnomVol));
-    }
-
-    // Load and configure audio only. Simulation.start() starts playback after Begin.
+  setup(){
+    // One playback per decoded asset; reserve mix headroom and bound actual voices.
+    // SFX use decoded buffers directly, avoiding p5's per-play position worklet.
+    for(const sound of this.effects())sound.playMode('untilDone');
+    for(const sound of [this.soundtrack,this.outro])if(sound){sound.playMode('restart');sound.setVolume(0);}
+    this.refreshSfx();
   }
-
-  playTrack(trackName, forceRestart = false) {
-      if (this.isMuted || window.simulation?.state === 1) return;
-
-      if (trackName === 'soundtrack') {
-          if (this.outro && this.outro.isPlaying()) {
-              this.outro.setVolume(0, this.fadeDuration);
-              setTimeout(() => { if (this.outro) this.outro.stop(); }, this.fadeDuration * 1000);
-          }
-          
-          if (forceRestart) {
-              if (this.soundtrack) {
-                  this.soundtrack.stop();
-              }
-          }
-
-          if (this.soundtrack && (!this.soundtrack.isPlaying() || forceRestart)) {
-              this.soundtrack.loop();
-              this.soundtrack.setVolume(0);
-              this.soundtrack.setVolume(Config.audio.musicVolume, this.fadeDuration);
-          }
-          this.currentTrack = 'soundtrack';
-      } else if (trackName === 'outro') {
-          if (this.soundtrack && this.soundtrack.isPlaying()) {
-              this.soundtrack.setVolume(0, this.fadeDuration);
-              setTimeout(() => { if (this.soundtrack) this.soundtrack.pause(); }, this.fadeDuration * 1000);
-          }
-          
-          if (this.outro && !this.outro.isPlaying()) {
-              this.outro.loop();
-              this.outro.setVolume(0);
-              this.outro.setVolume(Config.audio.musicVolume, this.fadeDuration);
-          }
-          this.currentTrack = 'outro';
-      }
+  effects(){return [...this.spawnSounds,...this.nomnomSounds,this.clickSound,this.tapSound,this.killSound,this.despawnSound].filter(Boolean);}
+  refreshSfx(){
+    const a=Config.audio,v=a.sfxVolume;
+    for(const [sounds,boost] of [[this.spawnSounds,a.spawnVolumeBoost],[this.nomnomSounds,a.nomnomVolumeBoost],[[this.clickSound],a.clickVolumeBoost],[[this.tapSound],a.tapVolumeBoost],[[this.killSound],a.killVolumeBoost],[[this.despawnSound],a.despawnVolumeBoost]])for(const s of sounds)this.setGain(s,v*(boost||1));
   }
-
-  update() {
-    if (!Config.audio.optimization.enabled) return;
-    
-    // reset voice counter every frame (approx)
-    const now = millis();
-    if (now - this.voiceResetTime > 100) {
-        this.totalActiveVoices = 0;
-        this.voiceResetTime = now;
-    }
-    
-    const fps = frameRate();
-    const totalPop = (window.simulation?.prey?.length||0)+(window.simulation?.predators?.length||0);
-    
-    // check thresholds
-    const isLowFps = fps < Config.audio.optimization.lowFpsThreshold;
-    const isCriticalFps = fps < Config.audio.optimization.criticalFpsThreshold;
-    const isHighPop = totalPop > Config.audio.optimization.highPopThreshold;
-    
-    if (isCriticalFps || isHighPop) {
-        // heavy throttling
-        this.MAX_STACKS = Config.audio.optimization.maxStacksThrottled;
-        this.STACK_WINDOW = Config.audio.optimization.stackWindowThrottled;
-        this.isThrottled = true;
-    } else if (isLowFps) {
-        // mild throttling
-        this.MAX_STACKS = 2;
-        this.STACK_WINDOW = 400;
-        this.isThrottled = true;
-    } else {
-        // normal
-        this.MAX_STACKS = Config.audio.optimization.maxStacksNormal;
-        this.STACK_WINDOW = Config.audio.optimization.stackWindowNormal;
-        this.isThrottled = false;
-    }
+  setGain(sound,volume){if(!sound)return;const gain=Math.max(0,Math.min(.65,volume*.75));this.effectGains.set(sound,gain);sound.setVolume(gain,.025);const v=this.nativeVoices.get(sound);if(v)v.gain.gain.setTargetAtTime(gain*v.scale,v.context.currentTime,.015);}
+  pruneVoices(){for(const [sound] of this.voices)if(!this.nativeVoices.has(sound)&&!sound.isPlaying())this.voices.delete(sound);}
+  update(){
+    this.pruneVoices();
+    const pop=(window.simulation?.prey?.length||0)+(window.simulation?.predators?.length||0);
+    this.isThrottled=Config.audio.optimization.enabled&&(pop>400||frameRate()<30);
   }
-
-  checkStack(type) {
-      // global hard limit check
-      if (this.totalActiveVoices >= Config.audio.maxVoices) return false;
-      
-      const now = millis();
-      // filter out old timestamps
-      this.activeStacks[type] = this.activeStacks[type].filter(t => now - t < this.STACK_WINDOW);
-      
-      // check count
-      if (this.activeStacks[type].length >= this.MAX_STACKS) {
-          return false;
-      }
-      
-      // add new timestamp
-      this.activeStacks[type].push(now);
-      this.totalActiveVoices++;
-      return true;
+  effect(type,sounds,ui=false){
+    if(this.isMuted||(!ui&&window.simulation?.state!==2))return false;
+    const context=typeof getAudioContext==='function'?getAudioContext():null;
+    if(context&&context.state!=='running'){if(ui&&context.resume)context.resume().then(()=>this.effect(type,sounds,ui)).catch(console.warn);return false;}
+    this.pruneVoices();
+    const now=performance.now(),gap=ui?70:this.isThrottled?450:({eat:180,kill:180,despawn:220,spawn:120}[type]||120);
+    if(now-(this.lastEvent.get(type)??-Infinity)<gap)return false;
+    const active=[...this.voices.values()],limit=this.isThrottled?2:4;
+    if(!ui&&(active.filter(v=>v!=='click'&&v!=='tap').length>=limit||active.includes(type)))return false;
+    if(ui){for(const [s,k] of this.voices)if(k==='click'||k==='tap')this.stopEffect(s);}
+    const available=sounds.filter(s=>s&&!this.nativeVoices.has(s)&&!s.isPlaying());
+    if(!available.length)return false;
+    const sound=available[Math.floor(Math.random()*available.length)];
+    try{
+      if(context?.createBufferSource&&sound.buffer){
+        const source=context.createBufferSource(),gain=context.createGain();source.buffer=sound.buffer;
+        gain.gain.value=(this.effectGains.get(sound)??.35)*(ui?1:.65);
+        source.connect(gain);gain.connect(this.getSfxBus(context));
+        const voice={source,gain,context,scale:ui?1:.65};this.nativeVoices.set(sound,voice);
+        source.onended=()=>{source.disconnect();gain.disconnect();if(this.nativeVoices.get(sound)===voice){this.nativeVoices.delete(sound);this.voices.delete(sound);}};
+        source.start();
+      }else sound.play();
+      this.voices.set(sound,type);this.lastEvent.set(type,now);return true;
+    }catch(e){this.stopEffect(sound);console.warn('SY-01 SFX playback failed',type,e);return false;}
   }
-
-  playSpawn() {
-    if (!this.isMuted && this.spawnSounds.length > 0) {
-        if (!this.checkStack('spawn')) return;
-        
-        const sound = random(this.spawnSounds);
-        sound.play();
-    }
+  getSfxBus(context){if(!this.sfxBus){const bus=context.createDynamicsCompressor();bus.threshold.value=-12;bus.knee.value=12;bus.ratio.value=8;bus.attack.value=.003;bus.release.value=.12;bus.connect(context.destination);this.sfxBus=bus;}return this.sfxBus;}
+  stopEffect(sound){const v=this.nativeVoices.get(sound);if(v){this.nativeVoices.delete(sound);try{v.source.stop();}catch(e){}v.source.disconnect();v.gain.disconnect();}else if(sound.isPlaying())sound.stop();this.voices.delete(sound);}
+  playSpawn(){return this.effect('spawn',this.spawnSounds);}
+  playDespawn(){return this.effect('despawn',[this.despawnSound]);}
+  playKill(){return this.effect('kill',[this.killSound]);}
+  playEat(){return this.effect('eat',this.nomnomSounds);}
+  playClick(){return this.effect('click',[this.clickSound],true);}
+  playTap(){return this.effect('tap',[this.tapSound],true);}
+  clearTransitions(){for(const id of this.transitionTimers.values())clearTimeout(id);this.transitionTimers.clear();}
+  fadeStop(sound,seconds,pause=false){
+    if(!sound||!sound.isPlaying())return;
+    if(this.transitionTimers.has(sound))clearTimeout(this.transitionTimers.get(sound));
+    sound.setVolume(0,seconds);
+    this.transitionTimers.set(sound,setTimeout(()=>{this.transitionTimers.delete(sound);if(pause)sound.pause();else sound.stop();},seconds*1000+20));
   }
-
-  playDespawn(totalPop) {
-    if (this.isMuted) return;
-
-    if (!this.checkStack('despawn')) return;
-    if (this.despawnSound) this.despawnSound.play();
+  currentSound(){return this.currentTrack==='outro'?this.outro:this.currentTrack==='soundtrack'?this.soundtrack:null;}
+  musicGain(){return Math.max(0,Math.min(.27,Config.audio.musicVolume*this.musicScale));}
+  playTrack(name,forceRestart=false){
+    if(window.simulation?.state===1)return;
+    this.clearTransitions();
+    if(forceRestart){for(const s of this.effects())if(s!==this.clickSound)this.stopEffect(s);this.pruneVoices();this.lastEvent.clear();}
+    this.currentTrack=name;
+    const target=this.currentSound(),other=name==='outro'?this.soundtrack:this.outro;
+    if(other){other.setVolume(0,.15);this.fadeStop(other,.15);}
+    if(!target)return;
+    if(forceRestart){target.stop();target.setVolume(0);}
+    if(this.isMuted||this.isMusicPaused){target.setVolume(0);if(target.isPlaying())target.pause();return;}
+    if(!target.isPlaying()){target.setVolume(0);target.loop();}
+    target.setVolume(this.musicGain(),this.fadeDuration);
   }
-
-  playKill() {
-    if (!this.isMuted && this.killSound) {
-        if (!this.checkStack('kill')) return;
-        this.killSound.play();
-    }
+  setMusicVolume(value){
+    Config.audio.musicVolume=value;
+    if(this.isMuted||this.isMusicPaused||window.simulation?.isPaused)return;
+    this.currentSound()?.setVolume(this.musicGain(),.05);
   }
-
-  playClick() {
-    if (!this.isMuted && this.clickSound) this.clickSound.play();
+  toggleMusic(){this.isMusicPaused=!this.isMusicPaused;if(this.isMusicPaused)this.pauseMusicTrack();else this.resumeMusicTrack();return this.isMusicPaused;}
+  toggleMute(){
+    this.isMuted=!this.isMuted;
+    if(this.isMuted){this.pauseMusicTrack();for(const s of this.effects())this.stopEffect(s);this.voices.clear();}
+    else if(!this.isMusicPaused)this.resumeMusicTrack();
+    return this.isMuted;
   }
-
-  playTap() {
-    if (!this.isMuted && this.tapSound) this.tapSound.play();
+  pause(){this.pauseMusicTrack();}
+  resume(){if(!this.isMusicPaused)this.resumeMusicTrack();}
+  pauseMusicTrack(){this.clearTransitions();for(const s of [this.soundtrack,this.outro])this.fadeStop(s,.3,true);}
+  resumeMusicTrack(){
+    if(this.isMuted||this.isMusicPaused||window.simulation?.isPaused||window.simulation?.state===1)return;
+    this.clearTransitions();const target=this.currentSound();if(!target)return;
+    for(const s of [this.soundtrack,this.outro])if(s&&s!==target){s.setVolume(0);s.stop();}
+    if(!target.isPlaying()){target.setVolume(0);target.loop();}
+    target.setVolume(this.musicGain(),.3);
   }
-
-  playEat() {
-    if (this.isMuted) return;
-
-    // Keep feeding audible at high population, with the shared stack limiter.
-    if (this.nomnomSounds.length > 0) {
-      if (!this.checkStack('eat')) return;
-      const sound = random(this.nomnomSounds);
-      sound.play();
-    }
-  }
-
-  setGain(sound, volume) {
-      if (!sound || !sound.output || !sound.output.gain) return;
-      
-      try {
-          sound.output.gain.value = volume;
-      } catch (e) {
-          console.warn('failed to set gain', e);
-          if (typeof sound.setVolume === 'function') sound.setVolume(volume);
-      }
-  }
-
-  setMusicVolume(volume) {
-      Config.audio.musicVolume = volume;
-      if (this.isMusicPaused || this.isMuted || window.simulation?.isPaused) return; // respect pause
-      
-      if (this.soundtrack) this.soundtrack.setVolume(volume);
-      if (this.outro) this.outro.setVolume(volume);
-  }
-
-  // toggle music pause state
-  toggleMusic() {
-      this.isMusicPaused = !this.isMusicPaused;
-      
-      if (this.isMusicPaused) {
-          this.pauseMusicTrack();
-      } else {
-          this.resumeMusicTrack();
-      }
-      return this.isMusicPaused;
-  }
-
-  toggleMute() {
-    this.isMuted = !this.isMuted;
-    if (this.isMuted) {
-      if (this.soundtrack) this.soundtrack.setVolume(0);
-      if (this.outro) this.outro.setVolume(0);
-    } else {
-      if (!this.isMusicPaused) {
-          const vol = Config.audio.musicVolume;
-          if (this.currentTrack === 'soundtrack' && this.soundtrack) {
-              this.soundtrack.setVolume(vol);
-          } else if (this.currentTrack === 'outro' && this.outro) {
-              this.outro.setVolume(vol);
-          }
-      }
-    }
-  }
-
-  pause() {
-      this.pauseMusicTrack();
-  }
-
-  resume() {
-    if (this.isMusicPaused) return; // respect manual pause
-    this.resumeMusicTrack();
-  }
-
-  // --- helpers ---
-
-  pauseMusicTrack() {
-    if (this.fadeTimer) clearTimeout(this.fadeTimer);
-
-    if (this.soundtrack && this.soundtrack.isPlaying()) {
-        this.soundtrack.setVolume(0, 0.5);
-        this.fadeTimer = setTimeout(() => {
-            if (this.soundtrack) this.soundtrack.pause();
-        }, 500);
-    }
-    if (this.outro && this.outro.isPlaying()) {
-        this.outro.setVolume(0, 0.5);
-        this.fadeTimer = setTimeout(() => {
-            if (this.outro) this.outro.pause();
-        }, 500);
-    }
-  }
-
-  resumeMusicTrack() {
-    if (this.isMuted) return;
-    
-    if (this.fadeTimer) clearTimeout(this.fadeTimer);
-
-    const vol = Config.audio.musicVolume;
-    
-    if (this.currentTrack === 'soundtrack' && this.soundtrack) {
-        if (!this.soundtrack.isPlaying()) this.soundtrack.loop();
-        this.soundtrack.setVolume(0); // start silent
-        this.soundtrack.setVolume(vol, 0.5); // fade in
-    } else if (this.currentTrack === 'outro' && this.outro) {
-        if (!this.outro.isPlaying()) this.outro.loop();
-        this.outro.setVolume(0);
-        this.outro.setVolume(vol, 0.5);
-    }
-  }
-  
-  setVolume(vol, fade = 0) {
-      if (this.isMuted) return;
-      if (this.currentTrack === 'soundtrack' && this.soundtrack) {
-          this.soundtrack.setVolume(vol, fade);
-      } else if (this.currentTrack === 'outro' && this.outro) {
-          this.outro.setVolume(vol, fade);
-      }
-  }
+  setVolume(v,fade=0){if(!this.isMuted&&!this.isMusicPaused)this.currentSound()?.setVolume(Math.min(.27,Math.max(0,v*this.musicScale)),fade);}
 }

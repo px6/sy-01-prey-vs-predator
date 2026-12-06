@@ -127,6 +127,7 @@ class Simulation {
     }
     
     this.bodyGrid.rebuild(this.prey,this.predators);
+    this.ecology.updatePressure(this,0);
     this.ecology.sample(this);
     loop();
   }
@@ -158,6 +159,7 @@ class Simulation {
   tick() {
     this.timer += 1/60;
     this.environment.update(1/60);
+    this.ecology.updatePressure(this,1/60);
     this.peakTotal = Math.max(this.peakTotal,this.prey.length+this.predators.length);
     this.predatorGrid.rebuild(this.predators);
     this.preyGrid.rebuild(this.prey);
@@ -250,6 +252,7 @@ class Simulation {
           LifeCycle.release(targetList[index]);targetList[index].removed=true;targetList[index].deathTime=this.timer;
           targetList.splice(index, 1);
           soundManager.playKill();
+          if(this.state===2&&this.prey.length===0&&this.predators.length===0)this.end();
       }
   }
 

@@ -25,9 +25,12 @@ class Predator extends Agent {
 
   update(preyArray, predators) {
     if(this.removed)return;
+    const balance=simulation.ecology.balance||Ecology.pressure(preyArray.length,predators.length);
+    // Slower biological aging during conservation; never reset age or extend DNA lifespan.
+    this.agingDelay=(this.agingDelay||0)+(1-balance.aging)/60;
     LifeCycle.update(this);
-    const age=simulation.timer-this.birthTime;
-    if(age>this.lifespan || !this.metabolize(.32)){simulation.recordDeath('predator',age>this.lifespan?'age':this.health<=0?'injury':'starvation');this.die(predators);return;}
+    const age=simulation.timer-this.birthTime-(this.agingDelay||0);
+    if(age>this.lifespan || !this.metabolize(.32,balance.metabolism)){simulation.recordDeath('predator',age>this.lifespan?'age':this.health<=0?'injury':'starvation');this.die(predators);return;}
     this.behavior='Exploring';
     LifeCycle.updateReproductiveHealth(this,this.health<55||simulation.timer-this.lastInjury<2);
     LifeCycle.pregnancyStep(this);
@@ -35,9 +38,11 @@ class Predator extends Agent {
       LifeCycle.release(this);this.huntTarget=null;this.behavior='Feeding';this.velocity.mult(0);this.acceleration.mult(0);this.stamina=Math.min(Config.sim.predator.stamina.max,this.stamina+1/60);
       simulation.environment.resolve(this);return;
     }
-    if(LifeCycle.mateStep(this)){this.huntTarget=null;}
-    else if((this.energy<78 || (this.huntTarget&&!this.huntTarget.removed)) && simulation.timer-this.lastMealTime>5)this.hunt(preyArray);
-    else {this.velocity.limit(this.speed*.45);this.stamina=Math.min(Config.sim.predator.stamina.max,this.stamina+1/60);this.behavior='Resting';}
+    const desperate=this.energy<35;
+    const wantsHunt=desperate||this.energy<balance.hunt;
+    if(!desperate&&LifeCycle.mateStep(this)){this.huntTarget=null;}
+    else if(wantsHunt && simulation.timer-this.lastMealTime>(desperate?1.2:balance.rest)){LifeCycle.release(this);this.hunt(preyArray);}
+    else {this.huntTarget=null;this.velocity.limit(this.speed*(balance.mode==='Conservation'?.25:.45));this.stamina=Math.min(Config.sim.predator.stamina.max,this.stamina+1/60);this.behavior=balance.mode==='Conservation'?'Conserving energy':'Resting';}
     const family=LifeCycle.family(this);
     if(this.behavior==='Exploring'&&!family)this.wander(.18);
     if(simulation.timer<(this.chewUntil||0)){this.velocity.mult(0);this.acceleration.mult(0);simulation.environment.resolve(this);return;}
@@ -75,7 +80,7 @@ class Predator extends Agent {
       if(target.removed){this.huntTarget=null;return;}
     }
     const burst=this.stamina>.15;
-    const speed=this.speed*(burst?cfg.burstSpeedMultiplier:cfg.exhaustedSpeedMultiplier);
+    const speed=this.speed*(burst?cfg.burstSpeedMultiplier:cfg.exhaustedSpeedMultiplier)*Math.max(this.energy<35?1:0,simulation.ecology.balance?.effort??1);
     if(burst)this.stamina=Math.max(0,this.stamina-cfg.stamina.drainRate/60);
     else this.stamina=Math.min(cfg.stamina.max,this.stamina+.35/60);
     // Predict a short interception instead of chasing the previous position.
@@ -95,7 +100,7 @@ class Predator extends Agent {
       this.health-=4+defense*5;this.lastInjury=t;simulation.combat.resisted++;
     }
     this.strikeUntil=t+.25;victim.struggleUntil=t+.35;victim.attacker=this;
-    victim.health-=Math.max(8,Config.sim.predator.attackDamage*strength/(.7+defense*.45));victim.lastInjury=t;victim.injurySlowUntil=t+1.4;
+    victim.health-=Math.max(8,Config.sim.predator.attackDamage*Math.max(this.energy<35?1:0,simulation.ecology.balance?.effort??1)*strength/(.7+defense*.45));victim.lastInjury=t;victim.injurySlowUntil=t+1.4;
     const away=p5.Vector.sub(victim.position,this.position);
     if(away.mag()>.001)victim.applyForce(away.setMag(.35));
     if(victim.health<=0){simulation.recordDeath('prey','predation');this.eat(preyArray,index);}
