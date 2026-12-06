@@ -2,7 +2,7 @@
 
 ## Scope
 
-Six headless runs were executed on 6 December 2026 using the V2 implementation corresponding to the V2 documentation-stage source snapshot. The final public revision must be recorded before release. The headless harness supplies a deterministic pseudorandom generator and minimal p5-compatible vectors. Browser rendering and audio are excluded. Results are short-horizon observations, not evidence of long-term ecological stability.
+Six headless runs were executed on 6 December 2026 using the V2 implementation corresponding to the V2 documentation-stage source snapshot. The engine source is unchanged in the public V2 candidate revision `54edbf6a` (relative to the documentation-stage experiment snapshot; capture and presentation changes do not modify the ecological engine). The headless harness supplies a deterministic pseudorandom generator and minimal p5-compatible vectors. Browser rendering and audio are excluded. Results are short-horizon observations, not evidence of long-term ecological stability.
 
 ## Ecological runs
 
@@ -52,3 +52,7 @@ The nominal 60 Hz simulation budget is 16.67 ms per tick. The tested larger popu
 - Scaling runs: [300](data/scale-300.json), [600](data/scale-600.json), [1,000](data/scale-1000.json).
 
 See [methodology](METHODOLOGY.md) and [research data interpretation](RESEARCH.md). Long-duration experiments, repeated performance trials, community longevity and physical-device validation remain future work.
+
+## Release validation limitations
+
+The full 180-simulation-second smoke test for three seeds exceeded the 100-second wall-clock execution limit, including when seeds were executed separately. These tests are inconclusive, not passes. Twenty-four targeted smoke tests passed; headless Chrome and Edge verified HUD restoration, clean and full screenshots, five-second video downloads and mobile viewport recognition. Physical mobile devices and non-Chromium browsers remain unverified.

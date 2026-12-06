@@ -1,8 +1,8 @@
 # Changelog
 
-Significant changes to SY-01 are documented here. V2 is currently under development; this document does not announce a public release.
+Significant changes to SY-01 are documented here. V2 is published as an experimental preview; the original V1 release remains available on main.
 
-## [Unreleased] — V2
+## [2.0.0-preview] — 2026-12-06
 
 ### Core engine
 - Replace the original simplified simulation with a fixed-timestep, object-based artificial life engine.
@@ -39,6 +39,9 @@ Significant changes to SY-01 are documented here. V2 is currently under developm
 - Add responsive analytics, stationary inspection, scrollable settings and inverted-theme notifications.
 - Revise onboarding and the About control reference.
 - Improve audio playback with bounded native Web Audio sound effects, density throttling and cancellable music transitions.
+
+- Add HUD visibility controls, clean and full PNG snapshots, and HUD-free video recording.
+- Simplify the live population index while retaining food history in scientific reports.
 
 ### Documentation and discovery
 - Reposition SY-01 around artificial life, evolution and emergent intelligence.
