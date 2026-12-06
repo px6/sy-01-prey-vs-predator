@@ -166,7 +166,7 @@ class UIManager {
       </div>
       <div style="border-top:1px solid #8883;padding-top:8px;font-size:9px;letter-spacing:.6px">POPULATION HISTORY · 10 MIN</div>
       <svg id="ecology-chart" viewBox="0 0 160 55" width="160" height="55" style="display:block;overflow:visible"><path id="eco-prey" fill="none" stroke-width="1.5"/><path id="eco-pred" fill="none" stroke-width="1.5"/></svg>
-      <div class="sy-food-chart-label">FOOD AVAILABILITY <span id="eco-food-value">0%</span></div><svg id="ecology-food-chart" viewBox="0 0 160 30" width="160" height="30" role="img" aria-label="Food availability history"><path id="eco-food-area" fill="currentColor" opacity=".07"/><path id="eco-food" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="1.2"/></svg><div id="eco-info" style="font-size:9px;opacity:.7"></div><div id="eco-genetics" style="font-size:9px;opacity:.7;margin-top:5px"></div>
+      <div id="eco-info" style="font-size:9px;opacity:.7"></div><div id="eco-genetics" style="font-size:9px;opacity:.7;margin-top:5px"></div>
     `);
     this.statsCard.class('stats-card pointer-events-auto');
     this.statsCard.parent(this.uiContainer);
@@ -874,10 +874,6 @@ class UIManager {
       el.setAttribute('stroke',Config.theme[Config.theme.current].agents[species][0]);
       el.setAttribute('d',history.map((r,i)=>(i?'L':'M')+((r.t-start)/span*160).toFixed(1)+' '+(54-r[key]/peak*52).toFixed(1)).join(' '));
     }
-    const foodPath=history.map((r,i)=>(i?'L':'M')+((r.t-start)/span*160).toFixed(1)+' '+(29-Math.max(0,Math.min(1,r.food))*28).toFixed(1)).join(' ');
-    document.getElementById('eco-food')?.setAttribute('d',foodPath);
-    document.getElementById('eco-food-area')?.setAttribute('d',foodPath+' L'+((last.t-start)/span*160).toFixed(1)+' 30 L0 30 Z');
-    const foodValue=document.getElementById('eco-food-value');if(foodValue)foodValue.textContent=Math.round(last.food*100)+'%';
     const info=document.getElementById('eco-info');if(info)info.textContent='KILLS '+last.kills;
     const genetics=simulation.ecology.geneticHistory.at(-1),node=document.getElementById('eco-genetics');if(node&&genetics)node.textContent='GENETIC DIVERSITY · PREY '+(genetics.prey.diversity*100).toFixed(1)+'% / PRED '+(genetics.predators.diversity*100).toFixed(1)+'%';
   }
