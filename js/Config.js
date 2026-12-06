@@ -1,5 +1,4 @@
 const Config = {
-  version: '1.1',
 
   theme: {
     current: 'light',
@@ -8,9 +7,9 @@ const Config = {
       text: '#E0E0E0',
       ui: '#888888',
       agents: {
-        prey: ['#00FF99', '#00FFFF', '#00c3ffff'],
+        prey: ['#a7f3ff','#61d8e9','#77aaff','#b5a8ff'],
         preyEnd: '#0088FF',
-        predator: ['#ff44a2ff', '#ff1d43ff', '#d200daff']
+        predator: ['#c65b43','#b54435','#a34a69','#b77931']
       }
     },
     light: {
@@ -18,9 +17,9 @@ const Config = {
       text: '#121212',
       ui: '#666666',
       agents: {
-        prey: ['#01a362ff', '#09c2c2ff', '#1aa2ccff'],
+        prey: ['#398caa','#268da6','#4679bb','#8273bd'],
         preyEnd: '#0170d1ff',
-        predator: ['#ce317fff', '#c51e3aff', '#0a0002ff']
+        predator: ['#963b29','#812c23','#823b57','#805019']
       }
     }
   },
@@ -28,52 +27,48 @@ const Config = {
   interaction: {
     predatorSpawnDelay: 600,
     maxSamples: {
-        prey: { min: 50, max: 100 },
-        predator: { min: 50, max: 120 }
+        prey: { min: 15, max: 15 },
+        predator: { min: 5, max: 5 }
     }
   },
 
   sim: {
     mutationRate: 0.2, // global
     prey: {
-      startCount: { min: 5, max: 270 },
+      startCount: { min: 90, max: 121 },
       size: { min: 5, max: 10 },
-      lifespan: { min: 10, max: 25 },
+      lifespan: { min: 90, max: 150 },
       reproduction: {
-        ageThreshold: 3, // sec
-        chance: 0.0055,
-        cap: 6000
+        ageThreshold: 15, // sec
+        chance: 0.0015,
+        interval: 19,
+        cap: 800
       },
-      speed: { min: 2.0, max: 3.0 },
+      speed: 2.5,
       burstSpeedMultiplier: 2.0, // flee speed boost
-      exhaustedSpeedMultiplier: 0.5,
+      exhaustedSpeedMultiplier: 0.8,
       stamina: {
-          max: 3.0,
-          recoveryRate: 0.5,
+          max: 4.5,
+          recoveryRate: 0.9,
           drainRate: 1.0
       },
       fleeRadius: 160
     },
     predator: {
-      populationCap: 6000,
-      startCount: { min: 3, max: 100 },
+      populationCap: 200,
+      startCount: { min: 14, max: 21 },
       size: { min: 6, max: 9 },
-      lifespan: { min: 60, max: 100 },
-      speed: { min: 1.5, max: 3.5 },
-      burstSpeedMultiplier: 3.0,
-      exhaustedSpeedMultiplier: 0.4,
+      lifespan: { min: 140, max: 240 },
+      speed: { min: 2.8, max: 3.4 },
+      burstSpeedMultiplier: 1.85,
+      exhaustedSpeedMultiplier: 0.85,
       stamina: {
-          max: 4.0,
-          recoveryRate: 0.8,
+          max: 6.0,
+          recoveryRate: 1.2,
           drainRate: 1.0
       },
-      huntRadius: 110,
-      hunting: {
-        maxEatsInWindow: 5,
-        eatWindowDuration: 1.0, // seconds
-        cooldownDuration: 10.0 // seconds
-      },
-      starvationTime: { min: 12, max: 30 },
+      huntRadius: 150,
+      starvationTime: { min: 15, max: 30 },
       reproduction: {
           window: 4.0,
           chanceSingle: 0.05,
@@ -81,28 +76,17 @@ const Config = {
           chanceTriple: 0.40,
           chanceMassive: 1.0
       },
-      reproduceThreshold: 1,
+      reproduceThreshold: 2,
+      breedingInterval: 24,
+      attackDamage: 42,
+      attackInterval: .55,
       reproduceChance: 0.4
-    },
-    
-    obstacles: {
-         enabled: false,
-         startTime: 20, // s
-         periodDuration: { min: 20, max: 30 }, 
-         spawnInterval: { min: 3, max: 7 }, 
-         maxCount: 12, //
-         individualLifespan: { min: 10, max: 40 }, // how long each obstacle lasts
-         spawnRate: { min: 2, max: 8 }, // seconds between spawns during active period
-         predatorAvoidance: 1.1, 
-         wallThickness: 5,
-         growthMultiplier: 10.0, // multiplier for reproduction when obstacles are present
-         color: '#808080'
-     }
+    }
   },
 
   // dynamics
   dynamic: {
-    enabled: true,
+    enabled: false,
     // ecosys ratio
     ratio: {
         optimal: 0.2,       // ideal: 1 pred per 5 prey
@@ -159,7 +143,7 @@ const Config = {
         enabled: true,
         lowFpsThreshold: 45, // below this, throttle audio
         criticalFpsThreshold: 30, // below this, minimal audio
-        highPopThreshold: 400, // mute minor sounds aabove this
+        highPopThreshold: 400, // mute minor sounds above this
         nomnomThreshold: 150, // mute feeding sounds above this population
         stackWindowNormal: 200,
         stackWindowThrottled: 600,

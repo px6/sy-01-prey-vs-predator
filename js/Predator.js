@@ -3,15 +3,14 @@ class Predator extends Agent {
     super(x, y, dna);
     this.velocity = p5.Vector.random2D().mult(this.dna.speed);
     this.birthTime = simulation.timer; // birth time for lifespam
-    this.lifespan = random(Config.sim.predator.lifespan.min, Config.sim.predator.lifespan.max);
+    this.lifespan = random(Config.sim.predator.lifespan.min, Config.sim.predator.lifespan.max)*this.dna.longevity;
     this.lastMealTime = simulation.timer; // use timer (secs)
     this.starvationTime = random(Config.sim.predator.starvationTime.min, Config.sim.predator.starvationTime.max);
     this.huntCount = 0;
     this.huntHistory = [];
-    this.isHunting = true; // default state
-    this.cooldownTimer = 0;
     this.stamina = Config.sim.predator.stamina.max;
     this.color = Config.theme[Config.theme.current].agents.predator;
+    LifeCycle.initialize(this,dna);
   }
 
   generateDNA() {
@@ -22,261 +21,109 @@ class Predator extends Agent {
     };
   }
 
-  update(preyArray, predators, obstacles) {
-    // obstacle interaction
-    if (obstacles && obstacles.length > 0) {
-        let avoidForce = createVector(0,0);
-        let count = 0;
-        
-        for(let obs of obstacles) {
-            // physical collision
-            obs.checkCollision(this);
-            
-            // strong repulsion (fear of walls)
-            let force = obs.getRepulsion(this, 120); // detection range
-            if (force.mag() > 0) {
-                avoidForce.add(force);
-                count++;
-            }
-        }
-        
-        if (count > 0) {
-            avoidForce.div(count);
-            // fix: explicitly check undefined to allow 0.0 value
-            let avoidanceStr = Config.sim.obstacles.predatorAvoidance;
-            if (avoidanceStr === undefined) avoidanceStr = 5.0;
-            
-            avoidForce.setMag(avoidanceStr);
-            this.applyForce(avoidForce);
-        }
-    }
-
-    // Cooldown timer logic
-    if (this.cooldownTimer > 0) {
-        this.cooldownTimer -= deltaTime / 1000;
-        if (this.cooldownTimer <= 0) {
-            this.cooldownTimer = 0;
-            this.isHunting = true;
-        } else {
-            this.isHunting = false;
-        }
-    }
-
-    this.hunt(preyArray);
+  update(preyArray, predators) {
+    if(this.removed)return;
+    LifeCycle.update(this);
+    const age=simulation.timer-this.birthTime;
+    if(age>this.lifespan || !this.metabolize(.32)){simulation.recordDeath('predator',age>this.lifespan?'age':this.health<=0?'injury':'starvation');this.die(predators);return;}
+    this.behavior='Exploring';
+    if((this.energy<78 || (this.huntTarget&&!this.huntTarget.removed)) && simulation.timer-this.lastMealTime>5)this.hunt(preyArray);
+    else {this.velocity.limit(this.speed*.45);this.stamina=Math.min(Config.sim.predator.stamina.max,this.stamina+1/60);this.behavior='Resting';}
+    const family=LifeCycle.family(this);
+    if(this.behavior==='Exploring'&&!family)this.wander(.18);
     super.update();
-
-    // immortality check
-    if (obstacles && obstacles.length > 0) {
-        // Extend lifespan (allow age to progress, but prevent death)
-        this.lifespan += deltaTime / 1000;
-        // Shift meal time (prevent starvation)
-        this.lastMealTime += deltaTime / 1000;
-    }
-
-    // lifespan death
-    if (simulation.timer - this.birthTime > this.lifespan) {
-      this.die(predators);
-      return; // stop update if ded
-    }
-
-    // starvation
-    if (simulation.timer - this.lastMealTime > this.starvationTime) {
-      this.die(predators);
-    }
-  }
-
-  hunt(preyArray) {
-    // Cooldown active - just wander
-    if (!this.isHunting) {
-        this.velocity.limit(this.dna.speed);
-        return;
-    }
-
-    // scarcity logic. stop hunting if prey are scarce (conservation)
-// prevents overhunting when prey pop is very low relative to preds
-    if (Config.dynamic && Config.dynamic.enabled && Config.dynamic.predator.scarcity && Config.dynamic.predator.scarcity.enabled) {
-        const minRatio = Config.dynamic.predator.scarcity.minPreyRatio || 0.6;
-        // if prey count is less than (predators * 0.6), stop hunting to allow recovery
-        if (preyArray.length > 0 && preyArray.length < window.simulation.predators.length * minRatio) {
-            // recover stamina while waiting
-            if (this.stamina < Config.sim.predator.stamina.max) {
-                this.stamina += Config.sim.predator.stamina.recoveryRate * (deltaTime / 1000);
-            }
-            this.velocity.limit(this.dna.speed);
-            return;
-        }
-    }
-
-    let closestPrey = null;
-    let closestDistSq = Infinity;
-    const senseSq = this.dna.sense * this.dna.sense;
-    const sizeSq = this.size * this.size; // approx for eating range
-
-    // find closest prey
-    for (let i = preyArray.length - 1; i >= 0; i--) {
-      // ptimization manual squared distance calculation
-      let dx = this.position.x - preyArray[i].position.x;
-      let dy = this.position.y - preyArray[i].position.y;
-      let dSq = dx * dx + dy * dy;
-      
-      // eat if close enough (using squared size as rough eat radius)
-      if (dSq < sizeSq) { 
-        this.eat(preyArray, i);
-        continue;
-      }
-
-      // ccheck vision
-      if (dSq < senseSq && dSq < closestDistSq) {
-        closestDistSq = dSq;
-        closestPrey = preyArray[i];
-      }
-    }
-
-    // dont let them escape bro
-    if (closestPrey) {
-      let currentSpeed = this.dna.speed;
-      
-      // stamina Logic
-      if (this.stamina > 0) {
-          // burst
-          currentSpeed *= Config.sim.predator.burstSpeedMultiplier;
-          this.stamina -= Config.sim.predator.stamina.drainRate * (deltaTime / 1000);
-      } else {
-          // exhausted
-          currentSpeed *= Config.sim.predator.exhaustedSpeedMultiplier;
-      }
-
-      let desired = p5.Vector.sub(closestPrey.position, this.position);
-      desired.setMag(currentSpeed);
-      let steer = p5.Vector.sub(desired, this.velocity);
-      steer.limit(0.2); // better agility
-      this.applyForce(steer);
-    } else {
-        // stamina recovery
-        if (this.stamina < Config.sim.predator.stamina.max) {
-            this.stamina += Config.sim.predator.stamina.recoveryRate * (deltaTime / 1000);
-        }
-        // wander if not chasing (optional, but good for realism)
-        // super.update() handles movement based on velocity, but we might want to slow down if not chasing?
-        // current agent logic just adds velocity.
-        // limit velocity to normal speed if not chasing
-        this.velocity.limit(this.dna.speed);
-    }
-  }
-
-  eat(preyArray, index) {
-    preyArray.splice(index, 1);
-    soundManager.playEat();
-    this.lastMealTime = simulation.timer;
-    
-    // add to history
-    this.huntHistory.push(simulation.timer);
-    // keep only last 5 (eventho we filter by time anyway)
-    if (this.huntHistory.length > 20) this.huntHistory.shift(); // increased buffer for safety
-    
-    this.checkHuntingCooldown();
     this.checkReproduction();
   }
 
-  checkHuntingCooldown() {
-      if (!Config.sim.predator.hunting) return;
-      
-      const now = simulation.timer;
-      const cfg = Config.sim.predator.hunting;
-      
-      // Check eats within window
-      const recentEats = this.huntHistory.filter(t => (now - t) <= cfg.eatWindowDuration);
-      
-      if (recentEats.length >= cfg.maxEatsInWindow) {
-          this.isHunting = false;
-          this.cooldownTimer = cfg.cooldownDuration;
+  hunt(preyArray) {
+    const t=simulation.timer,cfg=Config.sim.predator;
+    let target=this.huntTarget;
+    const valid=p=>p&&!p.removed&&(p.position.x-this.position.x)**2+(p.position.y-this.position.y)**2<this.dna.sense**2&&!simulation.environment.blocked(this.position,p.position);
+    if(!valid(target))target=null;
+    if(!target&&t>=(this.nextHuntScan||0)){
+      this.nextHuntScan=t+.12;
+      let best=Infinity;
+      for(const p of simulation.preyGrid.query(this.position.x,this.position.y,this.dna.sense)){
+        if(p.removed)continue;
+        const d=(p.position.x-this.position.x)**2+(p.position.y-this.position.y)**2;
+        const score=d*(.65+.35*p.health/100);
+        if(d<this.dna.sense**2&&score<best&&!simulation.environment.blocked(this.position,p.position)){best=score;target=p;}
       }
+    }
+    this.huntTarget=target;
+    if(!target){this.stamina=Math.min(cfg.stamina.max,this.stamina+cfg.stamina.recoveryRate/60);this.behavior='Exploring';return;}
+    this.behavior='Hunting';
+    const dx=target.position.x-this.position.x,dy=target.position.y-this.position.y,d=Math.hypot(dx,dy);
+    const reach=(this.size+target.size)/2+4;
+    // Prey updates first; test the relative swept distance during the current tick.
+    const rvx=target.velocity.x-this.velocity.x,rvy=target.velocity.y-this.velocity.y;
+    const u=Math.max(0,Math.min(1,-(dx*rvx+dy*rvy)/(rvx*rvx+rvy*rvy||1)));
+    const swept=Math.hypot(dx+rvx*u,dy+rvy*u);
+    if(d<=reach+target.velocity.mag() || swept<=reach){
+      const index=preyArray.indexOf(target);
+      if(index>=0)this.attack(preyArray,index);
+      if(target.removed){this.huntTarget=null;return;}
+    }
+    const burst=this.stamina>.15;
+    const speed=this.speed*(burst?cfg.burstSpeedMultiplier:cfg.exhaustedSpeedMultiplier);
+    if(burst)this.stamina=Math.max(0,this.stamina-cfg.stamina.drainRate/60);
+    else this.stamina=Math.min(cfg.stamina.max,this.stamina+.35/60);
+    // Predict a short interception instead of chasing the previous position.
+    const lead=Math.min(8,d/Math.max(1,speed)*.65);
+    const desired=createVector(dx+target.velocity.x*lead,dy+target.velocity.y*lead).setMag(speed);
+    this.applyForce(desired.sub(this.velocity).limit(.52));
+  }
+
+  attack(preyArray,index){
+    const victim=preyArray[index],t=simulation.timer;
+    if(t<(this.nextAttack||0))return;
+    this.nextAttack=t+Config.sim.predator.attackInterval;
+    const strength=this.size/7*this.vitality, defense=victim.size/8*victim.vitality;
+    this.energy-=1.4;this.stamina=Math.max(0,this.stamina-.35);
+    simulation.combat.attacks++;
+    if(random()<Math.min(.65,.15+victim.dna.boldness*.25+victim.stamina*.05)){
+      this.health-=4+defense*5;this.lastInjury=t;simulation.combat.resisted++;
+    }
+    victim.health-=Math.max(8,Config.sim.predator.attackDamage*strength/(.7+defense*.45));victim.lastInjury=t;victim.injurySlowUntil=t+1.4;
+    const away=p5.Vector.sub(victim.position,this.position);
+    if(away.mag()>.001)victim.applyForce(away.setMag(.35));
+    if(victim.health<=0){simulation.recordDeath('prey','predation');this.eat(preyArray,index);}
+  }
+
+  eat(preyArray, index) {
+    const victim=preyArray[index];
+    victim.removed=true;victim.deathTime=simulation.timer;
+    this.energy=Math.min(100,this.energy+55+victim.energy*.55);
+    this.behavior='Feeding';
+    this.remember(this.position.x,this.position.y,'hunt');
+    preyArray.splice(index, 1);
+    soundManager.playEat();
+    this.lastMealTime = simulation.timer;
+    this.huntCount++;this.huntTarget=null;
+    // add to history
+    this.huntHistory.push(simulation.timer);
+    // keep only last 5 (eventho we filter by time anyway)
+    if (this.huntHistory.length > 5) this.huntHistory.shift();
+    
   }
 
   checkReproduction() {
-    // check pop cap & dynamic lock
-    const cap = Config.sim.predator.populationCap || 50;
-    const halfCap = cap * 0.5;
-
-    if (window.simulation) {
-        if (window.simulation.predators.length >= cap) {
-            window.simulation.predatorReproductionLocked = true;
-        } else if (window.simulation.predators.length <= halfCap && window.simulation.predatorReproductionLocked) {
-            window.simulation.predatorReproductionLocked = false;
-        }
-        
-        if (window.simulation.predatorReproductionLocked || window.simulation.predators.length >= cap) return;
-    }
-
-    const now = simulation.timer;
-    const config = Config.sim.predator.reproduction;
-    const windowTime = config.window || 4.0;
-
-    // filter hunts that happened within the time window
-    const recentHunts = this.huntHistory.filter(t => (now - t) <= windowTime);
-    const count = recentHunts.length;
-
-    // determine chance based on streak
-    let chance = 0;
-    if (count >= 5) chance = config.chanceMassive;      // 100%
-    else if (count >= 3) chance = config.chanceTriple;  // 50%
-    else if (count >= 2) chance = config.chanceDouble;  // 20%
-    else if (count >= 1) chance = config.chanceSingle;  // 0.5%
-
-    // dynamic reproduction rate (feedback loop)
-    if (Config.dynamic && Config.dynamic.enabled && window.simulation) {
-        const dyn = Config.dynamic.predator;
-        const currentPop = window.simulation.predators.length;
-        const preyPop = window.simulation.prey.length;
-        
-        // absolute population checks
-        if (currentPop > dyn.highPopThreshold) {
-            chance *= dyn.reproductionNerf;
-        } else if (currentPop < dyn.lowPopThreshold) {
-            chance *= dyn.reproductionBuff;
-        }
-
-        // relative ecosystem balance checks
-        if (preyPop > 0 && Config.dynamic.ratio) {
-            const ratio = currentPop / preyPop;
-            const ratioCfg = Config.dynamic.ratio;
-
-            if (ratio > ratioCfg.high) {
-                // too many predators per prey? starvation/competition nerf
-                chance *= dyn.highRatioNerf;
-            } else if (ratio < ratioCfg.low) {
-                // lots of food per predator? thriving buff
-                chance *= dyn.lowRatioBuff;
-            }
-        }
-    }
-
-    // Obstacle mode growth boost
-    if (window.simulation && window.simulation.obstacles && window.simulation.obstacles.length > 0 && Config.sim.obstacles && Config.sim.obstacles.growthMultiplier) {
-        chance *= Config.sim.obstacles.growthMultiplier;
-    }
-
-    if (random() < chance) {
-      this.reproduce();
-    }
+    const age=simulation.timer-this.birthTime;
+    const cooldown=Config.sim.predator.breedingInterval+(Config.sim.predator.reproduceThreshold-2)*2;
+    if(this.fertility<=0 || age<16 || this.energy<76 || simulation.timer-this.lastBirth<cooldown/Math.max(.35,this.fertility) || simulation.predators.length>=Config.sim.predator.populationCap)return;
+    const partner=this.mate(simulation.predatorGrid,16,70,cooldown);
+    if(partner)this.reproduce(partner);
   }
 
-  reproduce() {
-    const childDNA = {
-        speed: this.mutate(this.dna.speed, Config.sim.mutationRate),
-        size: this.mutate(this.dna.size, Config.sim.mutationRate),
-        sense: this.dna.sense, // keeping infinite for now
-        generation: this.generation + 1
-    };
-
-    if (window.simulation) {
-        window.simulation.addPredator(this.position.x, this.position.y, childDNA);
-    }
+  reproduce(partner) {
+    const child=simulation.addPredator(this.position.x,this.position.y,Agent.child(this,partner));
+    if(child){LifeCycle.connect(child,this,partner);for(const p of [this,partner]){p.energy-=25;p.lastBirth=simulation.timer;p.offspring++;}}
   }
 
   die(predators) {
     let index = predators.indexOf(this);
     if (index > -1) {
+      this.removed=true;this.deathTime=simulation.timer;
       predators.splice(index, 1);
       
       // calculate total population for sound logic
@@ -322,7 +169,7 @@ class Predator extends Agent {
         colorHex = predColors || '#FF0000';
     }
     
-    fill(colorHex);
+    fill(this.pigment());
     ellipse(this.position.x, this.position.y, this.size);
   }
 }

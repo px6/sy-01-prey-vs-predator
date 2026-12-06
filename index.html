@@ -25,22 +25,27 @@
     <meta property="twitter:image" content="assets/img/icon.png">
 
     <link rel="icon" href="assets/img/icon.png" type="image/png">
-    <script src="https://unpkg.com/@phosphor-icons/web"></script>
-    <script src="libraries/p5.min.js"></script>
-    <script src="libraries/p5.sound.min.js"></script>
+    <link rel="stylesheet" href="style.css?v=20261206-1556">
+    <style>#p5_loading{display:none!important}#sy-start:disabled{opacity:.55;cursor:default}</style>
+    <script async src="https://unpkg.com/@phosphor-icons/web"></script>
+    <script defer src="libraries/p5.min.js"></script>
+    <script defer src="libraries/p5.sound.min.js"></script>
     
     <!-- system modules -->
-    <script src="js/Config.js"></script>
-    <script src="js/SoundManager.js"></script>
-    <script src="js/Agent.js"></script>
-    <script src="js/Obstacle.js"></script>
-    <script src="js/Prey.js"></script>
-    <script src="js/Predator.js"></script>
-    <script src="js/UIManager.js"></script>
-    <script src="js/Simulation.js"></script>
-    <script src="js/Sketch.js"></script>
+    <script defer src="js/Config.js?v=20261206-1551"></script>
+    <script defer src="js/SoundManager.js?v=20261206-1554"></script>
+    <script defer src="js/LifeCycle.js?v=20261206-1551"></script>
+    <script defer src="js/Agent.js?v=20261206-1551"></script>
+    <script defer src="js/Prey.js?v=20261206-1551"></script>
+    <script defer src="js/Predator.js?v=20261206-1551"></script>
+    <script defer src="js/UIManager.js?v=20261206-1556"></script>
+    <script defer src="js/SpatialGrid.js?v=20261206-1551"></script>
+    <script defer src="js/Environment.js?v=20261206-1555"></script>
+    <script defer src="js/AgentInspector.js?v=20261206-1551"></script>
+    <script defer src="js/Ecology.js?v=20261206-1551"></script>
+    <script defer src="js/Simulation.js?v=20261206-1551"></script>
+    <script defer src="js/Sketch.js?v=20261206-1555"></script>
     
-    <link rel="stylesheet" href="style.css">
     <link rel="canonical" href="https://sy01.pax.red">
 
     <script type="application/ld+json">
@@ -62,5 +67,21 @@
 
 </head>
 <body>
+<section id="sy-onboarding" aria-label="SY-01 introduction" aria-busy="true"><div class="intro-wrap">
+      <div class="intro-eyebrow">PAX RED / SYSTEM STUDY 01</div>
+      <h1>SY-01</h1>
+      <div class="intro-sub">ARTIFICIAL LIFE · ECOLOGICAL SIMULATION</div>
+      <p class="intro-first">Observe a living system of autonomous organisms competing for resources, reproducing, inheriting traits and adapting through experience.</p>
+      <p>Your role is to observe and maintain ecological balance. Introduce organisms using limited samples when intervention is necessary. Each generational milestone earns additional samples of that species.</p>
+      <div class="intro-controls"><div class="sy-control-guide">
+      <span><i class="ph-bold ph-mouse-left-click"></i> SPAWN PREY</span>
+      <span><kbd>A</kbd> + <i class="ph-bold ph-mouse-left-click"></i> OR HOLD TO SPAWN PREDATOR</span>
+      <span><kbd>SPACE</kbd> REMOVE RANDOM AGENT</span>
+      <span>POPULATION BUTTON · INSPECT AGENTS</span>
+    </div></div>
+      <p class="intro-note">Extinction is possible. Reintroduce at least two organisms to restore a species while the simulation is active. This is an experimental model, not a prediction of real ecosystems.</p>
+      <button class="intro-begin" id="sy-start" disabled>INITIALIZING…</button>
+    </div></section>
+<noscript>SY-01 requires JavaScript.</noscript>
 </body>
 </html>

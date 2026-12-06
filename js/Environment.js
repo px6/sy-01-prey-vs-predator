@@ -1,0 +1,224 @@
+// Renewable resource patches and solid circular terrain. Simulation coordinates are pixels.
+class Environment {
+  constructor(w,h) {
+    this.w=w;this.h=h;
+    this.food=[];this.obstacles=[];this.walls=[];this.objects=[];
+    const scale=Math.min(w,h);
+    for(let i=0;i<Math.max(3,Math.min(9,Math.floor(w*h/90000)));i++){
+      const r=random(scale*.025,scale*.06);
+      const x=random(r+10,w-r-10),y=random(r+10,h-r-10);
+      if(!this.obstacles.some(o=>Math.hypot(o.x-x,o.y-y)<o.r+r+35))this.obstacles.push({x,y,r});
+    }
+    // Open-ended maze and rooms; no scripted purpose or agent destination.
+    const wall=(x1,y1,x2,y2)=>this.walls.push({x1:x1*w,y1:y1*h,x2:x2*w,y2:y2*h,r:3});
+    wall(.29,.18,.29,.43);wall(.29,.43,.48,.43);wall(.48,.43,.48,.32);
+    wall(.53,.57,.72,.57);wall(.72,.57,.72,.83);wall(.62,.83,.72,.83);
+    // Rooms with a doorway in the lower wall.
+    const room=(x,y,rw,rh)=>{wall(x,y,x+rw,y);wall(x,y,x,y+rh);wall(x+rw,y,x+rw,y+rh);
+      const mid=x+rw/2,gap=Math.min(rw*.75,Math.max(22/w,.018));
+      wall(x,y+rh,mid-gap/2,y+rh);wall(mid+gap/2,y+rh,x+rw,y+rh);};
+    room(.12,.62,.085,.12);room(.77,.19,.09,.12);
+    // Clear permanent circular terrain from walls and rooms.
+    this.obstacles=this.obstacles.filter(o=>!this.walls.some(b=>this.wallDistance(o,b).d<o.r+10));
+    for(let i=0;i<Math.max(4,Math.min(14,Math.floor(w*h/65000)));i++){
+      const p=this.openPoint(random(w),random(h),15);
+      if(p)this.objects.push({...p,r:random(8,15),vx:0,vy:0,fx:0,fy:0,mass:random(2,5)});
+    }
+    const n=Math.max(30,Math.min(340,Math.round(w*h/2700)));
+    for(let i=0;i<n;i++){
+      const p=this.openPoint(random(w),random(h),5);
+      if(p)this.food.push({...p,amount:random(12,24),capacity:24,regen:random(.7,1.3),phase:'Growing',decay:random(.8,1.4),phaseRemaining:0});
+    }
+    this.foodGrid=new SpatialGrid(80);
+    this.foodGrid.rebuild(this.food.map(p=>({position:p,patch:p})));
+  }
+  openPoint(x,y,r=5){
+    for(let i=0;i<40;i++){
+      x=Math.max(r,Math.min(this.w-r,x));y=Math.max(r,Math.min(this.h-r,y));
+      if(!this.solidAt({x,y},r) && !this.objects.some(o=>Math.hypot(x-o.x,y-o.y)<o.r+r))return {x,y};
+      x=random(this.w);y=random(this.h);
+    }
+    return null;
+  }
+  update(dt){for(const p of this.food)this.updateFood(p,dt);this.moveObjects();}
+  updateFood(p,dt){
+    p.phase ||= 'Growing';
+    if(p.phase==='Growing'){
+      p.amount=Math.min(p.capacity,p.amount+p.regen*dt);
+      if(p.amount>=p.capacity){p.phase='Fresh';p.phaseRemaining=random(5,12);}
+    }else if(p.phase==='Fresh'){
+      p.phaseRemaining=Math.max(0,p.phaseRemaining-dt);
+      if(p.phaseRemaining===0)p.phase='Decaying';
+    }else if(p.phase==='Decaying'){
+      p.amount=Math.max(0,p.amount-(p.decay||1.1)*dt);
+      if(p.amount<=.0001){p.amount=0;p.phase='Dormant';p.phaseRemaining=random(3,8);}
+    }else{
+      p.phaseRemaining=Math.max(0,p.phaseRemaining-dt);
+      if(p.phaseRemaining===0)p.phase='Growing';
+    }
+    // Consumption can deplete fresh or decaying resources before natural decay completes.
+    if((p.phase==='Fresh'||p.phase==='Decaying')&&p.amount<=.0001){p.amount=0;p.phase='Dormant';p.phaseRemaining=random(3,8);}
+  }
+  foodStatus(p){
+    if(p.phase==='Decaying')return 'DECAYING · −'+((p.decay||1.1)/p.capacity*100).toFixed(1)+'%/s · '+(p.amount/(p.decay||1.1)).toFixed(1)+'s';
+    if(p.phase==='Fresh')return 'FRESH · DECAY IN '+p.phaseRemaining.toFixed(1)+'s';
+    if(p.phase==='Dormant')return 'DORMANT · REGROW IN '+p.phaseRemaining.toFixed(1)+'s';
+    return 'GROWING · +'+(p.regen/p.capacity*100).toFixed(1)+'%/s';
+  }
+  blocked(a,b){
+    const dx=b.x-a.x,dy=b.y-a.y,d=dx*dx+dy*dy;
+    if(!d)return false;
+    if(this.walls.some(o=>Math.max(a.x,b.x)>=Math.min(o.x1,o.x2)-o.r&&Math.min(a.x,b.x)<=Math.max(o.x1,o.x2)+o.r&&Math.max(a.y,b.y)>=Math.min(o.y1,o.y2)-o.r&&Math.min(a.y,b.y)<=Math.max(o.y1,o.y2)+o.r&&this.segmentDistance(a,b,o)<o.r))return true;
+    const crosses=o=>{const t=Math.max(0,Math.min(1,((o.x-a.x)*dx+(o.y-a.y)*dy)/d));return (a.x+t*dx-o.x)**2+(a.y+t*dy-o.y)**2<o.r**2;};
+    return this.obstacles.some(crosses)||this.objects.some(crosses);
+  }
+  nearestFood(a){
+    let best=null,score=Infinity;
+    for(const entry of this.foodGrid.query(a.position.x,a.position.y,a.dna.sense)){
+      const p=entry.patch,d=(p.x-a.position.x)**2+(p.y-a.position.y)**2;
+      if(p.amount>.5 && d<a.dna.sense**2 && d<score && !this.blocked(a.position,p)){best=p;score=d;}
+    }
+    return best;
+  }
+  foodRadius(p){return 2.2*Math.sqrt(Math.max(0,p.amount)/p.capacity);}
+  foodContact(a,p){return a.size/2+this.foodRadius(p);}
+  forage(a){
+    const p=a.foodTarget && a.foodTarget.amount>.5 && !this.blocked(a.position,a.foodTarget) && (a.foodTarget.x-a.position.x)**2+(a.foodTarget.y-a.position.y)**2<a.dna.sense**2 ? a.foodTarget : this.nearestFood(a);
+    a.foodTarget=p;
+    if(!p){
+      const m=a.memory.filter(m=>m.kind==='food'&&simulation.timer-m.time<60&&(m.x-a.position.x)**2+(m.y-a.position.y)**2>100).sort((a,b)=>b.time-a.time)[0];
+      if(!m)return false;
+      a.applyForce(createVector(m.x-a.position.x,m.y-a.position.y).setMag(a.speed*.65).sub(a.velocity).limit(.15));
+      a.behavior='Revisiting';return true;
+    }
+    const dx=p.x-a.position.x,dy=p.y-a.position.y;
+    const contact=this.foodContact(a,p);
+    const distance=Math.hypot(dx,dy);
+    if(distance<=contact+1.5){
+      const consumed=Math.min(p.amount,18/60,Math.max(0,(100-a.energy)/2));
+      p.amount-=consumed;a.energy+=consumed*2;
+      if(consumed>0&&simulation.timer>=(a.nextFoodMemory||0)){a.remember(p.x,p.y,'food',consumed);a.nextFoodMemory=simulation.timer+.6;}
+      a.velocity.mult(0);a.acceleration.mult(0);a.behavior='Feeding';a.feedingOn=p;return true;
+    }
+    const speed=Math.min(a.speed*.65,Math.max(.15,(distance-contact)*.35));
+    const steer=createVector(dx,dy).setMag(speed).sub(a.velocity).limit(.35);
+    a.applyForce(steer);a.behavior='Foraging';return true;
+  }
+  avoid(a){
+    this.avoidFood(a);
+    for(const w of this.walls){const p=this.wallDistance(a.position,w);this.steerSolid(a,p.x,p.y,w.r);}
+    for(const o of this.objects){if(a.manipulation===0)this.steerSolid(a,o.x,o.y,o.r);}
+    for(const o of this.obstacles){
+      const dx=a.position.x-o.x,dy=a.position.y-o.y,d=Math.hypot(dx,dy),range=o.r+a.size/2+18;
+      if(d<range&&d>.001){
+        const normal=createVector(dx/d,dy/d);
+        const tangent=createVector(-normal.y,normal.x);
+        if(tangent.dot(a.velocity)<0)tangent.mult(-1);
+        const avoidance=[.75,.28,0][a.action];
+        a.applyForce(normal.mult(avoidance*(1-d/range)).add(tangent.mult(avoidance*.5)));
+      }
+    }
+  }
+  resolve(a){
+    this.resolveFood(a);
+    for(const w of this.walls){const p=this.wallDistance(a.position,w);this.resolveCircle(a,p.x,p.y,w.r,false);}
+    for(const o of this.objects)this.contactObject(a,o);
+    for(const w of this.walls){const p=this.wallDistance(a.position,w);this.resolveCircle(a,p.x,p.y,w.r,false);}
+    for(const o of this.obstacles){
+      let dx=a.position.x-o.x,dy=a.position.y-o.y,d=Math.hypot(dx,dy),r=o.r+a.size/2;
+      if(d<r){if(d<.001){dx=1;dy=0;d=1;}const nx=dx/d,ny=dy/d;
+        const dot=a.velocity.x*nx+a.velocity.y*ny;
+        if(dot<-.15){a.energy-=.015*dot*dot;a.collisions++;}
+        a.position.x=o.x+nx*(r+.1);a.position.y=o.y+ny*(r+.1);
+        if(dot<0){a.velocity.x-=dot*nx;a.velocity.y-=dot*ny;}
+      }
+    }
+  }
+  wallDistance(p,w){
+    const dx=w.x2-w.x1,dy=w.y2-w.y1;
+    const t=Math.max(0,Math.min(1,((p.x-w.x1)*dx+(p.y-w.y1)*dy)/(dx*dx+dy*dy||1)));
+    const x=w.x1+t*dx,y=w.y1+t*dy;return {x,y,d:Math.hypot(p.x-x,p.y-y)};
+  }
+  segmentDistance(a,b,w){
+    const dx=b.x-a.x,dy=b.y-a.y,ex=w.x2-w.x1,ey=w.y2-w.y1;
+    const det=dx*ey-dy*ex;
+    if(Math.abs(det)>1e-8){const qx=w.x1-a.x,qy=w.y1-a.y,t=(qx*ey-qy*ex)/det,u=(qx*dy-qy*dx)/det;if(t>=0&&t<=1&&u>=0&&u<=1)return 0;}
+    const v={x1:a.x,y1:a.y,x2:b.x,y2:b.y};
+    return Math.min(this.wallDistance(a,w).d,this.wallDistance(b,w).d,this.wallDistance({x:w.x1,y:w.y1},v).d,this.wallDistance({x:w.x2,y:w.y2},v).d);
+  }
+  solidAt(p,r){return this.obstacles.some(o=>Math.hypot(p.x-o.x,p.y-o.y)<r+o.r)||this.walls.some(w=>this.wallDistance(p,w).d<r+w.r);}
+  steerSolid(a,x,y,r){
+    const dx=a.position.x-x,dy=a.position.y-y,d=Math.hypot(dx,dy),range=r+a.size/2+12;
+    if(d>.001&&d<range){const n=createVector(dx/d,dy/d),t=createVector(-n.y,n.x);if(t.dot(a.velocity)<0)t.mult(-1);a.applyForce(n.mult(.5*(1-d/range)).add(t.mult(.16)));}
+  }
+  resolveCircle(a,x,y,r,cost=true){
+    let dx=a.position.x-x,dy=a.position.y-y,d=Math.hypot(dx,dy),limit=r+a.size/2;
+    if(d>=limit)return;
+    if(d<.001){dx=-a.velocity.x;dy=-a.velocity.y;d=Math.hypot(dx,dy);if(d<.001){dx=1;dy=0;d=1;}}
+    const nx=dx/d,ny=dy/d,dot=a.velocity.x*nx+a.velocity.y*ny;
+    a.position.x=x+nx*(limit+.05);a.position.y=y+ny*(limit+.05);
+    if(dot<0){a.velocity.x-=dot*nx;a.velocity.y-=dot*ny;if(cost)a.energy-=.015*dot*dot;}
+  }
+  contactObject(a,o){
+    const dx=a.position.x-o.x,dy=a.position.y-o.y,d=Math.hypot(dx,dy),r=a.size/2+o.r;
+    if(d>r+2)return;
+    // Force contributions accumulate before integration, so multiple agents can move one object.
+    // No target room or barricade reward is supplied.
+    if(a.manipulation && a.energy>5){
+      const vx=a.velocity.x,vy=a.velocity.y,speed=Math.hypot(vx,vy),nx=dx/(d||1),ny=dy/(d||1);
+      const dot=vx*nx+vy*ny;
+      const active=a.manipulation===1?dot<0:a.manipulation===2?dot>0:true;
+      if(active&&speed>.05){const force=Math.min(1.2,speed*.3)*(a.size/7);o.fx+=vx/speed*force;o.fy+=vy/speed*force;a.energy-=force*.018;a.objectInteractions++;}
+    }
+    this.resolveCircle(a,o.x,o.y,o.r,false);
+  }
+  moveObjects(){
+    for(const o of this.objects){
+      const oldX=o.x,oldY=o.y;
+      o.vx=(o.vx+o.fx/o.mass)*.84;o.vy=(o.vy+o.fy/o.mass)*.84;o.fx=0;o.fy=0;
+      const speed=Math.hypot(o.vx,o.vy);if(speed>2){o.vx*=2/speed;o.vy*=2/speed;}
+      o.x=Math.max(o.r,Math.min(this.w-o.r,o.x+o.vx));o.y=Math.max(o.r,Math.min(this.h-o.r,o.y+o.vy));
+      if(this.solidAt(o,o.r)||this.objects.some(b=>b!==o&&Math.hypot(o.x-b.x,o.y-b.y)<o.r+b.r)){o.x=oldX;o.y=oldY;o.vx=0;o.vy=0;}
+    }
+  }
+  avoidFood(a){
+    for(const entry of this.foodGrid.query(a.position.x,a.position.y,a.size/2+18)){
+      const p=entry.patch;if(p.amount<.5||p===a.foodTarget&&a instanceof Prey&&a.hungry&&a.behavior!=='Fleeing')continue;
+      const dx=a.position.x-p.x,dy=a.position.y-p.y,d=Math.hypot(dx,dy),range=this.foodContact(a,p)+9;
+      if(d<range&&d>.001){
+        const n=createVector(dx/d,dy/d),t=createVector(-n.y,n.x);
+        if(t.dot(a.velocity)<0)t.mult(-1);
+        a.applyForce(n.mult(.5*(1-d/range)).add(t.mult(.14)));
+      }
+    }
+  }
+  resolveFood(a){
+    for(const entry of this.foodGrid.query(a.position.x,a.position.y,a.size/2+4)){
+      const p=entry.patch;if(p.amount<.5)continue;
+      let dx=a.position.x-p.x,dy=a.position.y-p.y,d=Math.hypot(dx,dy);
+      const r=this.foodContact(a,p);if(d>=r)continue;
+      if(d<.001){dx=1;dy=0;d=1;}
+      const nx=dx/d,ny=dy/d;
+      a.position.x=p.x+nx*(r+.05);a.position.y=p.y+ny*(r+.05);
+      const dot=a.velocity.x*nx+a.velocity.y*ny;
+      if(dot<0){a.velocity.x-=dot*nx;a.velocity.y-=dot*ny;}
+    }
+  }
+  inspectAt(x,y){
+    for(const o of this.objects)if(Math.hypot(x-o.x,y-o.y)<o.r+3)return ['MOVABLE OBJECT','Mass '+o.mass.toFixed(1)+' · Push / pull'];
+    for(const p of this.food)if(Math.hypot(x-p.x,y-p.y)<7&&(p.amount>.5||p.phase==='Dormant'))return ['FOOD · '+(p.amount/p.capacity*100).toFixed(1)+'%',this.foodStatus(p)];
+    for(const o of this.obstacles)if(Math.hypot(x-o.x,y-o.y)<o.r)return ['OBSTACLE','Permanent · Solid'];
+    for(const w of this.walls)if(this.wallDistance({x,y},w).d<w.r+4)return ['WALL','Permanent · Blocks movement and vision'];
+    return null;
+  }
+  display(){
+    const dark=Config.theme.current==='dark';
+    push();noStroke();
+    fill(dark?'#303030':'#d4d4d4');
+    for(const o of this.obstacles)ellipse(o.x,o.y,o.r*2);
+    stroke(dark?'#555':'#b5b5b5');strokeWeight(6);for(const w of this.walls)line(w.x1,w.y1,w.x2,w.y2);noStroke();
+    fill(dark?'#84745d':'#9e8d76');for(const o of this.objects)rect(o.x-o.r*.7,o.y-o.r*.7,o.r*1.4,o.r*1.4,2);
+    for(const p of this.food){if(p.amount<.5)continue;fill(p.phase==='Decaying'?(dark?'#80734a':'#a08b58'):(dark?'#788e47':'#859b50'));const r=this.foodRadius(p);quad(p.x,p.y-r,p.x+r,p.y,p.x,p.y+r,p.x-r,p.y);}
+    pop();
+  }
+}

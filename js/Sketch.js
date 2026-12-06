@@ -1,4 +1,5 @@
 let uiManager;
+let inspector;
 let soundManager;
 let simulation;
 let configData;
@@ -20,6 +21,7 @@ function setup() {
   console.log('setup started');
   
   // create canvas first
+  pixelDensity(1);
   createCanvas(windowWidth, windowHeight);
 
   // initialize managers
@@ -45,6 +47,8 @@ function setup() {
   // initialize simulation
   simulation.init();
   uiManager.setup();
+  inspector = new AgentInspector();
+  uiManager.createOnboarding();
   
   // disable context menu
   document.oncontextmenu = () => false;
@@ -66,36 +70,11 @@ function draw() {
   background(theme.background);
 
   if (simulation.state === 1) {
-    // title screen
-    fill(theme.text);
-    textAlign(CENTER, CENTER);
-    
-    // main title
-    textSize(32);
-    textStyle(BOLD);
-    text("SY-01", width / 2, height / 2 - 40);
-    
-    // subtitle
-    textSize(16);
-    textStyle(NORMAL);
-    text("PREDATOR VS PREY SIMULATION", width / 2, height / 2);
-    
-    // instruction
-    textSize(12);
-    textStyle(NORMAL);
-    
-    // pulse effect (matches css blinker: 2s cycle)
-    let t = (millis() % 2000) / 2000;
-    let blinkAlpha = t < 0.5 ? lerp(255, 0, t * 2) : lerp(0, 255, (t - 0.5) * 2);
-    let instrColor = color(theme.ui);
-    instrColor.setAlpha(blinkAlpha);
-    fill(instrColor);
-    
-    text("CLICK ANYWHERE TO START", width / 2, height / 2 + 60);
+    // Onboarding is rendered as a responsive DOM overlay.
   } else {
       if (simulation) {
           // check for long press
-          if (!simulation.isPaused && touchStartTime > 0 && mouseIsPressed) {
+          if (!simulation.isPaused && !inspector.active() && touchStartTime > 0 && mouseIsPressed) {
               const duration = millis() - touchStartTime;
               const threshold = (Config.interaction && Config.interaction.predatorSpawnDelay) || 2000;
               
@@ -115,6 +94,8 @@ function draw() {
 
           simulation.update();
           simulation.display();
+          inspector.render();
+          updateObjectTooltip();
       }
       
       if (uiManager && simulation) {
@@ -127,29 +108,15 @@ function draw() {
   }
 }
 
-function mousePressed() {
+function mousePressed(event) {
   if (event && event.target.tagName !== 'CANVAS') return;
+  if (simulation.state === 2 && inspector.active()) { touchStartTime=0; longPressTriggered=true; inspector.select(mouseX,mouseY); if(simulation.isPaused) redraw(); return; }
 
   if (simulation.state === 1) {
-    simulation.start();
-    soundManager.playTap(); 
+    return;
   } else if (simulation.state === 2 && !simulation.isPaused) {
-    // check for 'o' + click (obstacle)
-    if (keyIsDown(79)) { // 79 is 'o' key
-        if (mouseButton === RIGHT) {
-            simulation.removeLastObstacle();
-            // soundManager.playKill(); // optional
-        } else {
-            simulation.addObstacle(mouseX, mouseY);
-            soundManager.playSpawn();
-        }
-        
-        // prevent tap/long press logic
-        touchStartTime = 0;
-        longPressTriggered = true;
-    } 
     // check for a + click instant predator spawn
-    else if (keyIsDown(65)) { // 65 is 'a' key
+    if (keyIsDown(65)) { // 65 is 'a' key
         simulation.addPredator(mouseX, mouseY);
         soundManager.playSpawn();
         
@@ -170,7 +137,8 @@ function mousePressed() {
   }
 }
 
-function mouseReleased() {
+function mouseReleased(event) {
+  if (inspector.active()) { touchStartTime=0; longPressTriggered=false; return; }
   if (event && event.target.tagName !== 'CANVAS') return;
   
   if (simulation.state === 2 && !simulation.isPaused && touchStartTime > 0) {
@@ -187,15 +155,42 @@ function mouseReleased() {
 }
 
 function keyPressed() {
+  if(document.getElementById('sy-restart-confirm'))return;
   if (keyCode === 32) { // spacebar
-    if (simulation && simulation.state === 2 && !simulation.isPaused) {
+    if (simulation && simulation.state === 2 && !simulation.isPaused && !inspector.active()) {
       simulation.removeRandomAgent();
     }
   }
 }
 
+
+let objectTooltip;
+function updateObjectTooltip(){
+  if(!objectTooltip){
+    objectTooltip=document.createElement('div');
+    objectTooltip.style.cssText='position:fixed;z-index:95;pointer-events:none;display:none;padding:6px 9px;border:1px solid #8886;font:10px Helvetica,Arial,sans-serif;line-height:1.5;';
+    document.body.appendChild(objectTooltip);
+  }
+  const canvas=document.querySelector('canvas'),r=canvas?.getBoundingClientRect();
+  const x=(r?.left||0)+mouseX,y=(r?.top||0)+mouseY;
+  const overCanvas=document.elementFromPoint(x,y)===canvas;
+  const info=simulation.state===2&&overCanvas&&!inspector.hovered?simulation.environment.inspectAt(mouseX,mouseY):null;
+  if(!info){objectTooltip.style.display='none';return;}
+  const theme=Config.theme[Config.theme.current];
+  objectTooltip.style.background=theme.background;objectTooltip.style.color=theme.text;
+  const signature=info.join('\n');
+  if(objectTooltip.dataset.signature!==signature){
+    objectTooltip.dataset.signature=signature;
+    objectTooltip.replaceChildren(...info.map((v,i)=>{const e=document.createElement('div');e.textContent=v;if(!i)e.style.fontWeight='bold';else e.style.opacity='.72';return e;}));
+  }
+  objectTooltip.style.display='block';
+  objectTooltip.style.left=Math.max(0,Math.min(innerWidth-objectTooltip.offsetWidth-5,x+12))+'px';
+  objectTooltip.style.top=Math.max(0,Math.min(innerHeight-objectTooltip.offsetHeight-5,y+12))+'px';
+}
+function mouseMoved() { if(simulation?.isPaused) redraw(); }
 function windowResized() {
   resizeCanvas(windowWidth, windowHeight);
+  if(simulation?.environment){simulation.environment.w=width;simulation.environment.h=height;}
 }
 
 function deepMerge(target, source) {

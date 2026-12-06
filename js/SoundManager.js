@@ -98,12 +98,11 @@ class SoundManager {
         this.nomnomSounds.forEach(s => this.setGain(s, nomnomVol));
     }
 
-    // start soundtrack loop
-    this.playTrack('soundtrack');
+    // Load and configure audio only. Simulation.start() starts playback after Begin.
   }
 
   playTrack(trackName, forceRestart = false) {
-      if (this.isMuted) return;
+      if (this.isMuted || window.simulation?.state === 1) return;
 
       if (trackName === 'soundtrack') {
           if (this.outro && this.outro.isPlaying()) {

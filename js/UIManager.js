@@ -33,13 +33,64 @@ class UIManager {
     // user guidance bottom left
     this.createGuidance();
 
-    // mobile action bar
-    this.createMobileActionBar();
-
     // initial theme apply
     this.applyTheme();
     this.updateThemeColors(); // ensure colors are populated on start
     this.updateVisibility(simulation.state);
+  }
+
+  guidanceMarkup() {
+    return `<div class="sy-control-guide">
+      <span><i class="ph-bold ph-mouse-left-click"></i> SPAWN PREY</span>
+      <span><kbd>A</kbd> + <i class="ph-bold ph-mouse-left-click"></i> OR HOLD TO SPAWN PREDATOR</span>
+      <span><kbd>SPACE</kbd> REMOVE RANDOM AGENT</span>
+      <span>POPULATION BUTTON · INSPECT AGENTS</span>
+    </div>`;
+  }
+
+  createOnboarding() {
+    const existing=document.getElementById('sy-onboarding');
+    const panel=existing||document.createElement('section');
+    panel.id='sy-onboarding';
+    if(!existing)panel.innerHTML=`<div class="intro-wrap">
+      <div class="intro-eyebrow">PAX RED / SYSTEM STUDY 01</div>
+      <h1>SY-01</h1>
+      <div class="intro-sub">ARTIFICIAL LIFE · ECOLOGICAL SIMULATION</div>
+      <p class="intro-first">Observe a living system of autonomous organisms competing for resources, reproducing, inheriting traits and adapting through experience.</p>
+      <p>Your role is to observe and maintain ecological balance. Introduce organisms using limited samples when intervention is necessary. Each generational milestone earns additional samples of that species.</p>
+      <div class="intro-controls">${this.guidanceMarkup()}</div>
+      <p class="intro-note">Extinction is possible. Reintroduce at least two organisms to restore a species while the simulation is active. This is an experimental model, not a prediction of real ecosystems.</p>
+      <button class="intro-begin" id="sy-start">BEGIN SIMULATION</button>
+    </div>`;
+    if(!existing)document.body.appendChild(panel);
+    panel.setAttribute('aria-busy','false');
+    const button=panel.querySelector('#sy-start');
+    button.textContent='BEGIN SIMULATION';
+    button.disabled=false;
+    button.onclick=()=>{
+      if(button.disabled)return;
+      button.disabled=true;
+      // Unlock Web Audio within the actual user gesture, without starting music.
+      try{if(typeof userStartAudio==='function')Promise.resolve(userStartAudio()).catch(console.warn);}catch(e){console.warn(e);}
+      const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      // One overlay only: fade its content, turn its background white, then fade the panel itself.
+      const content=panel.querySelector('.intro-wrap');
+      const begin=()=>{
+        try{simulation.start();this.updateVisibility(2);}
+        catch(e){console.error(e);panel.style.opacity='1';content.style.opacity='1';button.disabled=false;return;}
+        try{soundManager.playTap();}catch(e){console.warn(e);}
+        if(reduced){panel.remove();return;}
+        panel.style.transition='opacity 1500ms ease-in-out';
+        panel.style.opacity='0';
+        setTimeout(()=>panel.remove(),1600);
+      };
+      if(reduced){begin();return;}
+      content.style.transition='opacity 420ms ease';
+      content.style.opacity='0';
+      panel.style.transition='background-color 420ms ease';
+      panel.style.backgroundColor='#fff';
+      setTimeout(begin,520);
+    };
   }
 
   createCinematicOverlay() {
@@ -66,7 +117,7 @@ class UIManager {
             PAX RED <i class="ph ph-arrow-up-right footer-arrow"></i>
          </a>
          <div style="display: flex; gap: 16px;">
-            <a href="https://github.com/pax-red/prey-predator-simulation" target="_blank" class="footer-link pointer-events-auto" style="font-size: 10px; opacity: 0.6;">
+            <a href="https://github.com/px6/sy-01-prey-vs-predator" target="_blank" class="footer-link pointer-events-auto" style="font-size: 10px; opacity: 0.6;">
                 GITHUB
             </a>
          </div>
@@ -85,26 +136,18 @@ class UIManager {
     // bind click anywhere logic
     this.overlay.mouseClicked(() => {
         if (simulation.state === 3) { // only if in end state
-            simulation.start(); // restart fresh state 2
-            document.getElementById('cinematic-overlay').classList.remove('visible');
+            this.confirmRestart();
         }
     });
   }
 
   createGuidance() {
-    this.guidanceDiv = createDiv(`
-      <div style="font-size: 10px; font-weight: bold; letter-spacing: 1px; color: #666; display: flex; flex-direction: column; align-items: flex-start; gap: 8px;">
-        <span><i class="ph-bold ph-mouse-left-click" style="vertical-align: middle;"></i> SPAWN PREY</span>
-        <span><span style="border: 1px solid #666; padding: 0 4px; border-radius: 2px;">A</span> + <i class="ph-bold ph-mouse-left-click" style="vertical-align: middle;"></i> OR HOLD TO SPAWN PREDATOR</span>
-        <span><span style="border: 1px solid #666; padding: 0 4px; border-radius: 2px;">SPACE</span> REMOVE RANDOM AGENT</span>
-      </div>
-    `);
-    this.guidanceDiv.class('guidance-container pointer-events-auto');
+    this.guidanceDiv = createDiv(this.guidanceMarkup());
     this.guidanceDiv.parent(this.uiContainer);
     this.guidanceDiv.style('position', 'absolute');
     this.guidanceDiv.style('bottom', '40px');
     this.guidanceDiv.style('left', '40px');
-    // this.guidanceDiv.class('pointer-events-auto'); // redundant and overwrites guidance-container
+    this.guidanceDiv.class('pointer-events-auto');
   }
 
   createStatsCard() {
@@ -148,6 +191,9 @@ class UIManager {
         <span class="stat-label">RUNTIME</span>
         <span class="font-bold" id="stat-timer">00:00</span>
       </div>
+      <div style="border-top:1px solid #8883;padding-top:8px;font-size:9px;letter-spacing:.6px">POPULATION HISTORY · 10 MIN</div>
+      <svg id="ecology-chart" viewBox="0 0 160 55" width="160" height="55" style="display:block;overflow:visible"><path id="eco-prey" fill="none" stroke-width="1.5"/><path id="eco-pred" fill="none" stroke-width="1.5"/></svg>
+      <div id="eco-info" style="font-size:9px;opacity:.7"></div>
     `);
     this.statsCard.class('stats-card pointer-events-auto');
     this.statsCard.parent(this.uiContainer);
@@ -155,34 +201,72 @@ class UIManager {
     this.statsCard.style('top', '24px');
     this.statsCard.style('left', '24px');
     
-    // create warning banner hidden by default
+    // Compact, theme-aware event notification. Never intercept world input.
     this.warningBanner = createDiv('');
-    this.warningBanner.class('warning-banner pointer-events-none');
+    this.warningBanner.class('sy-toast');
     this.warningBanner.parent(this.uiContainer);
-    this.warningBanner.style('position', 'absolute');
-    this.warningBanner.style('top', '100px');
-    this.warningBanner.style('left', '50%');
-    this.warningBanner.style('transform', 'translateX(-50%)');
-    this.warningBanner.style('background', 'transparent'); 
-    this.warningBanner.style('color', '#666');
-    this.warningBanner.style('padding', '8px 16px');
-    this.warningBanner.style('font-size', '14px');
-    this.warningBanner.style('font-weight', 'bold');
-    this.warningBanner.style('letter-spacing', '1px');
-    this.warningBanner.style('text-align', 'center');
-    this.warningBanner.style('width', '100%');
-    this.warningBanner.style('pointer-events', 'none');
-    this.warningBanner.style('opacity', '0');
-    this.warningBanner.style('transition', 'opacity 0.1s ease-in-out');
+    this.warningBanner.elt.setAttribute('role','status');
+    this.warningBanner.elt.setAttribute('aria-live','polite');
+    this.toastQueue=[];
   }
 
-  showWarning(text) {
-      if (this.warningTimeout) clearTimeout(this.warningTimeout);
-      this.warningBanner.html("OUT OF AGENT SAMPLES");
-      this.warningBanner.style('opacity', '1');
-      this.warningTimeout = setTimeout(() => {
-          this.warningBanner.style('opacity', '0');
-      }, 500); // 0.5s
+  showWarning(text,details=null) {
+    const message=String(text);
+    const match=message.match(/^GENERATION (\d+) · \+(\d+) (PREY|PREDATOR) SAMPLES$/);
+    const extinct=message.match(/^(PREY|PREDATOR) EXTINCT · (\d+) SAMPLES LEFT$/);
+    const data=details|| (match?{kind:'reward',species:match[3].toLowerCase(),generation:match[1],amount:match[2]}:extinct?{kind:'extinct',species:extinct[1].toLowerCase(),amount:extinct[2]}:{kind:'warning',message});
+    // Failed introductions are transient feedback, not historical events.
+    if(/^OUT OF (PREY|PREDATOR) SAMPLES$/.test(message)){
+      data.kind='no-samples';
+      this.toastQueue=this.toastQueue.filter(item=>item.kind!=='no-samples');
+      clearTimeout(this.failedSpawnTimeout);
+      this.failedSpawnTimeout=setTimeout(()=>{
+        this.toastQueue=this.toastQueue.filter(item=>item.kind!=='no-samples');
+        if(this.currentToast?.kind==='no-samples'){
+          clearTimeout(this.warningTimeout);
+          this.toastQueue.unshift(data);
+          this.showNextToast();
+        }else{
+          this.toastQueue.push(data);
+          if(!this.toastActive)this.showNextToast();
+        }
+      },180);
+      return;
+    }
+    this.toastQueue.push(data);
+    if(this.toastQueue.length>12)this.toastQueue.shift();
+    if(!this.toastActive)this.showNextToast();
+  }
+
+  showNextToast(){
+    const data=this.toastQueue.shift();
+    if(!data){this.toastActive=false;this.currentToast=null;return;}
+    this.currentToast=data;
+    this.toastActive=true;
+    const el=this.warningBanner.elt;
+    const theme=Config.theme[Config.theme.current],accent=data.species?theme.agents[data.species][0]:theme.ui;
+    el.style.setProperty('--toast-accent',accent);
+    el.style.setProperty('--toast-text',theme.text);
+    el.style.setProperty('--toast-bg',Config.theme.current==='dark'?'rgba(26,26,26,.86)':'rgba(242,242,242,.88)');
+    const icon=document.createElement('i');
+    icon.className='ph '+(data.kind==='reward'?'ph-plus-circle':data.kind==='extinct'?'ph-warning-circle':'ph-warning');
+    icon.setAttribute('aria-hidden','true');
+    const body=document.createElement('div');body.className='sy-toast-body';
+    const title=document.createElement('div');title.className='sy-toast-title';
+    const sub=document.createElement('div');sub.className='sy-toast-sub';
+    if(data.kind==='reward'){
+      title.textContent='+'+data.amount+' '+data.species.toUpperCase()+' SAMPLES';
+      sub.textContent='GENERATION '+data.generation+' · MILESTONE REACHED';
+    }else if(data.kind==='extinct'){
+      title.textContent=data.species.toUpperCase()+' EXTINCT';
+      sub.textContent=data.amount+' SAMPLES AVAILABLE';
+    }else{title.textContent=data.message;}
+    body.append(title);if(sub.textContent)body.append(sub);el.replaceChildren(icon,body);
+    el.classList.add('visible');
+    this.warningTimeout=setTimeout(()=>{
+      el.classList.remove('visible');
+      this.warningTimeout=setTimeout(()=>this.showNextToast(),220);
+    },2800);
   }
 
   createSettingsPanel() {
@@ -252,20 +336,13 @@ class UIManager {
     this.settingsPanel = createDiv(`
       <div class="setting-header">SIMULATION PARAMETERS</div>
       
-      <!-- Mobile Controls (Pause/Reset/Theme) -->
-      <div class="mobile-settings-controls" style="margin-bottom: 24px; justify-content: space-between; gap: 8px;">
-        <button class="mobile-settings-btn" id="btn-pause-mobile" title="Pause"><i class="ph-bold ph-pause"></i></button>
-        <button class="mobile-settings-btn" id="btn-reset-mobile" title="Reset"><i class="ph-bold ph-arrow-counter-clockwise"></i></button>
-        <button class="mobile-settings-btn" id="btn-theme-mobile" title="Theme"><i class="ph-bold ph-sun"></i></button>
-      </div>
-      
       <div class="setting-group">
         <label class="setting-label">Prey Reproduction Rate</label>
         <input type="range" class="setting-slider pointer-events-auto" min="0" max="100" value="15" onchange="simulation.updateConfig('preyRate', this.value)">
       </div>
       
       <div class="setting-group">
-        <label class="setting-label">Predator Hunt Need</label>
+        <label class="setting-label">Predator Birth Cooldown</label>
         <input type="range" class="setting-slider pointer-events-auto" min="1" max="10" value="2" onchange="simulation.updateConfig('predHunt', this.value)">
       </div>
       
@@ -298,52 +375,24 @@ class UIManager {
              const icon = this.musicToggleBtn.elt.querySelector('i');
              if (icon) icon.classList.replace('ph-speaker-high', 'ph-speaker-slash');
         }
-        
-        // Mobile controls listeners
-        const btnPauseM = document.getElementById('btn-pause-mobile');
-        const btnResetM = document.getElementById('btn-reset-mobile');
-        const btnThemeM = document.getElementById('btn-theme-mobile');
-        
-        if (btnPauseM) {
-            btnPauseM.onclick = () => {
-                soundManager.playClick();
-                simulation.togglePause();
-                this.updatePauseIcons();
-            };
-        }
-        if (btnResetM) {
-            btnResetM.onclick = () => {
-                soundManager.playClick();
-                simulation.reset();
-                this.updatePauseIcons();
-            };
-        }
-        if (btnThemeM) {
-            btnThemeM.onclick = () => {
-                soundManager.playClick();
-                this.toggleTheme();
-            };
-        }
     }, 100);
   }
 
-  updatePauseIcons() {
-      // update both desktop and mobile icons
-      const icons = [
-          document.querySelector('#btn-pause i'),
-          document.querySelector('#btn-pause-mobile i')
-      ];
-      
-      icons.forEach(icon => {
-          if (!icon) return;
-          if (simulation.isPaused) {
-              icon.classList.remove('ph-pause');
-              icon.classList.add('ph-play');
-          } else {
-              icon.classList.remove('ph-play');
-              icon.classList.add('ph-pause');
-          }
-      });
+  confirmRestart(){
+    if(document.getElementById('sy-restart-confirm'))return;
+    const wasPaused=simulation.isPaused, wasRunning=simulation.state===2;
+    if(wasRunning&&!wasPaused){simulation.isPaused=true;try{soundManager.pause();}catch(e){console.warn(e);}}
+    const theme=Config.theme[Config.theme.current],el=document.createElement('div');
+    el.id='sy-restart-confirm';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');
+    el.style.cssText='position:fixed;inset:0;z-index:2147483647;pointer-events:auto;display:grid;place-items:center;background:rgba(0,0,0,.32);padding:24px;';
+    el.innerHTML=`<section style="width:100%;max-width:330px;box-sizing:border-box;padding:24px;background:${theme.background};color:${theme.text};border:1px solid #8886;border-radius:4px;font-size:13px;line-height:1.55"><h2 style="margin:0 0 12px;font-size:18px;letter-spacing:1px">RESTART SIMULATION?</h2><p>Current organisms, lineages and progress will be lost. A new ecosystem will be generated.</p><div style="display:flex;gap:8px;margin-top:22px"><button data-cancel style="flex:1;padding:10px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer">CANCEL</button><button data-restart style="flex:1;padding:10px;border:1px solid currentColor;background:${theme.text};color:${theme.background};cursor:pointer">RESTART</button></div></section>`;
+    document.body.appendChild(el);
+    const cancel=()=>{el.remove();document.removeEventListener('keydown',key);if(wasRunning&&!wasPaused){simulation.isPaused=false;loop();try{soundManager.resume();}catch(e){console.warn(e);}}};
+    const key=e=>{if(e.key==='Escape')cancel();};
+    document.addEventListener('keydown',key);
+    el.querySelector('[data-cancel]').onclick=cancel;
+    el.querySelector('[data-restart]').onclick=()=>{el.remove();document.removeEventListener('keydown',key);simulation.start();const icon=document.querySelector('#btn-pause i');if(icon){icon.classList.remove('ph-play');icon.classList.add('ph-pause');}};
+    el.querySelector('[data-cancel]').focus();
   }
 
   createControls() {
@@ -352,7 +401,7 @@ class UIManager {
       <button class="control-btn" id="btn-reset" title="Reset"><i class="ph ph-arrow-counter-clockwise"></i></button>
       <button class="control-btn" id="btn-theme" title="Theme"><i class="ph ph-sun"></i></button>
     `);
-    this.controlsDiv.class('controls-container desktop-controls pointer-events-auto');
+    this.controlsDiv.class('controls-container pointer-events-auto');
     this.controlsDiv.parent(this.uiContainer);
     this.controlsDiv.style('position', 'absolute');
     this.controlsDiv.style('bottom', '40px');
@@ -364,13 +413,14 @@ class UIManager {
         document.getElementById('btn-pause').onclick = () => {
             soundManager.playClick();
             simulation.togglePause();
-            this.updatePauseIcons();
+            const icon = document.querySelector('#btn-pause i');
+            if (simulation.isPaused) {
+                icon.classList.replace('ph-pause', 'ph-play');
+            } else {
+                icon.classList.replace('ph-play', 'ph-pause');
+            }
         };
-        document.getElementById('btn-reset').onclick = () => {
-            soundManager.playClick();
-            simulation.reset();
-            this.updatePauseIcons();
-        };
+        document.getElementById('btn-reset').onclick = (event) => { event.preventDefault();event.stopPropagation();this.confirmRestart();try{soundManager.playClick();}catch(e){console.warn(e);} };
         document.getElementById('btn-theme').onclick = () => {
             soundManager.playClick();
             this.toggleTheme();
@@ -378,42 +428,10 @@ class UIManager {
     }, 100);
   }
 
-  createMobileActionBar() {
-      this.mobileActionBar = createDiv(`
-        <button class="mobile-action-btn" id="btn-spawn-prey" title="Spawn Prey"><i class="ph-bold ph-bug"></i></button>
-        <button class="mobile-action-btn" id="btn-spawn-predator" title="Spawn Predator"><i class="ph-bold ph-skull"></i></button>
-        <button class="mobile-action-btn" id="btn-remove-agent" title="Remove Agent"><i class="ph-bold ph-trash"></i></button>
-        <div style="width: 1px; height: 24px; background: currentColor; opacity: 0.3;"></div>
-        <button class="mobile-action-btn" id="btn-spawn-obstacle" title="Spawn Obstacle"><i class="ph-bold ph-square"></i></button>
-        <button class="mobile-action-btn" id="btn-remove-obstacle" title="Remove Obstacle"><i class="ph-bold ph-eraser"></i></button>
-      `);
-      this.mobileActionBar.class('mobile-action-bar pointer-events-auto');
-      this.mobileActionBar.parent(this.uiContainer);
-      
-      // event listeners
-      setTimeout(() => {
-          const bindClick = (id, fn) => {
-              const btn = document.getElementById(id);
-              if (btn) {
-                  btn.onclick = () => {
-                      if (window.soundManager) window.soundManager.playClick();
-                      fn();
-                  };
-              }
-          };
-          
-          bindClick('btn-spawn-prey', () => simulation.addPrey(random(width), random(height)));
-          bindClick('btn-spawn-predator', () => simulation.addPredator(random(width), random(height)));
-          bindClick('btn-remove-agent', () => simulation.removeRandomAgent());
-          bindClick('btn-spawn-obstacle', () => simulation.addObstacle(random(width), random(height)));
-          bindClick('btn-remove-obstacle', () => simulation.removeObstacleGlobal());
-      }, 100);
-  }
-
   createFooter() {
     this.footerDiv = createDiv(`
       <a href="https://pax.red" target="_blank" class="footer-link pointer-events-auto">PAX RED <i class="ph-bold ph-arrow-up-right footer-arrow"></i></a>
-      <a href="https://github.com/vrsmlabs/sy-01-prey-vs-predator" target="_blank" class="footer-link pointer-events-auto">GITHUB <i class="ph-bold ph-arrow-up-right footer-arrow"></i></a>
+      <a href="https://github.com/px6/sy-01-prey-vs-predator" target="_blank" class="footer-link pointer-events-auto">GITHUB <i class="ph-bold ph-arrow-up-right footer-arrow"></i></a>
       <a href="#" id="about-link" class="footer-link pointer-events-auto">ABOUT <i class="ph-bold ph-info footer-arrow"></i></a>
     `);
     this.footerDiv.class('footer pointer-events-auto');
@@ -460,9 +478,10 @@ class UIManager {
                 <h2>ABOUT SY-01</h2>
                 <button id="close-about" class="icon-btn"><i class="ph-bold ph-x"></i></button>
             </div>
-            <p>SY-01 is a minimal simulation exploring emergent behavior in complex ecological systems.</p>
-            <p>Observe how deterministic rules governing movement, hunger, and reproduction create dynamic population cycles and evolutionary pressure.</p>
-            <p style="margin-top: 16px;">This project illustrates how simple agent-based interactions can lead collective patterns and system-level balance.</p>
+            <p>SY-01 is an experimental artificial life simulation exploring emergence, evolution and adaptation within autonomous ecological systems.</p>
+            <p>Organisms develop through biological life stages, inherit genetic characteristics, learn from experience, compete for resources and interact with their environment.</p>
+            <p>Through individual decisions and intergenerational adaptation, complex collective behaviors emerge without centralized control or predetermined outcomes.</p>
+            <p style="margin-top: 16px;">The system explores the relationship between individual intelligence, natural selection and ecological stability.</p>
             <p style="margin-top: 24px; font-size: 12px; opacity: 0.7;">DESIGNED BY PAX RED</p>
         </div>
       `);
@@ -490,6 +509,18 @@ class UIManager {
       
       // ensure theme is applied immediately
       this.applyTheme();
+  }
+
+  updatePopulationColors() {
+    for(const [id,list] of [['prey-colors',simulation.prey],['predator-colors',simulation.predators]]){
+      const el=document.getElementById(id);if(!el)continue;
+      const bins=new Map();
+      for(const a of list){const k=Math.round(a.dna.pigment*12);const bin=bins.get(k)||{count:0,color:a.pigment()};bin.count++;bins.set(k,bin);}
+      el.replaceChildren();
+      for(const bin of [...bins.values()].sort((a,b)=>b.count-a.count).slice(0,8)){
+        const dot=document.createElement('div');dot.style.cssText='height:9px;min-width:3px;width:'+Math.max(3,Math.round(40*bin.count/list.length))+'px;background:'+bin.color+';border-radius:1px';dot.title=bin.count+' agents';el.appendChild(dot);
+      }
+    }
   }
 
   updateThemeColors() {
@@ -524,7 +555,12 @@ class UIManager {
   }
 
   update(preyCount, predatorCount, timerValue) {
-    this.updateVisibility(simulation.state);
+    const now=performance.now();
+    if(this.lastUIState!==simulation.state){this.updateVisibility(simulation.state);this.lastUIState=simulation.state;}
+    if(this.lastHUDUpdate!==undefined && now-this.lastHUDUpdate<250 && simulation.state===2)return;
+    this.lastHUDUpdate=now;
+    this.updateEcologyChart();
+    if(simulation.state===2 && (!this.lastPaletteUpdate || performance.now()-this.lastPaletteUpdate>700)){this.lastPaletteUpdate=performance.now();this.updatePopulationColors();}
     
     // only update contents if in sim or end state
     if (simulation.state === 1) return;
@@ -554,6 +590,18 @@ class UIManager {
         if (pPreySamples) pPreySamples.innerText = window.simulation.userSamples.prey;
         if (pPredSamples) pPredSamples.innerText = window.simulation.userSamples.predator;
     }
+  }
+
+  updateEcologyChart(){
+    const history=simulation.ecology?.history;if(!history?.length)return;
+    const last=history.at(-1);if(this.lastEcoRow===last)return;this.lastEcoRow=last;
+    const peak=Math.max(1,...history.map(r=>Math.max(r.p,r.h))),start=history[0].t,span=Math.max(1,last.t-start);
+    for(const [id,key,species] of [['eco-prey','p','prey'],['eco-pred','h','predator']]){
+      const el=document.getElementById(id);if(!el)continue;
+      el.setAttribute('stroke',Config.theme[Config.theme.current].agents[species][0]);
+      el.setAttribute('d',history.map((r,i)=>(i?'L':'M')+((r.t-start)/span*160).toFixed(1)+' '+(54-r[key]/peak*52).toFixed(1)).join(' '));
+    }
+    const info=document.getElementById('eco-info');if(info)info.textContent='FOOD '+Math.round(last.food*100)+'% · KILLS '+last.kills;
   }
 
   showCinematicEnd(data) {
@@ -600,6 +648,7 @@ class UIManager {
 
     this.applyTheme();
     this.updateThemeColors();
+    if(simulation.state===2)this.updatePopulationColors();
   }
 
   applyTheme() {
@@ -634,14 +683,6 @@ class UIManager {
     // update warning banner
     if (this.warningBanner) {
         this.warningBanner.style('color', colors.text);
-    }
-
-    // update mobile action bar
-    if (this.mobileActionBar) {
-        const bg = this.theme === 'dark' ? 'rgba(18, 18, 18, 0.9)' : 'rgba(240, 240, 240, 0.9)';
-        this.mobileActionBar.style('background', bg);
-        this.mobileActionBar.style('color', colors.text);
-        this.mobileActionBar.style('border-top', `1px solid ${colors.ui}33`);
     }
   }
   

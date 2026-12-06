@@ -3,9 +3,11 @@ class Prey extends Agent {
     super(x, y, dna);
     this.velocity = p5.Vector.random2D().mult(this.dna.speed);
     this.birthTime = simulation.timer; // use timer in seconds
-    this.lifespan = random(Config.sim.prey.lifespan.min, Config.sim.prey.lifespan.max);
+    this.lifespan = random(Config.sim.prey.lifespan.min, Config.sim.prey.lifespan.max)*this.dna.longevity;
     this.stamina = Config.sim.prey.stamina.max;
+    this.hungry=this.energy<76;this.foodTarget=null;this.feedingOn=null;
     this.color = Config.theme[Config.theme.current].agents.prey;
+    LifeCycle.initialize(this,dna);
   }
 
   generateDNA() {
@@ -21,102 +23,27 @@ class Prey extends Agent {
     };
   }
 
-  update(preyArray, predators, obstacles) {
-    // obstacle interaction
-    if (obstacles && obstacles.length > 0) {
-        for(let obs of obstacles) {
-            obs.checkCollision(this);
-        }
+  update(preyArray, predators) {
+    if(this.removed)return;
+    LifeCycle.update(this);
+    const age=simulation.timer-this.birthTime;
+    if(age>this.lifespan || !this.metabolize(.22)){simulation.recordDeath('prey',age>this.lifespan?'age':this.health<=0?'injury':'starvation');this.die(preyArray);return;}
+    this.behavior='Exploring';
+    this.feedingOn=null;
+    if(this.energy<76)this.hungry=true;
+    else if(this.energy>=95){this.hungry=false;this.foodTarget=null;}
+    const fleeing=this.flee(predators);
+    if(fleeing){this.behavior='Fleeing';if(simulation.timer>=(this.nextDangerMemory||0)){this.remember(this.position.x,this.position.y,'danger');this.nextDangerMemory=simulation.timer+.6;}}
+    else if(this.hungry)simulation.environment.forage(this);
+    const family=LifeCycle.family(this);
+    if(this.behavior==='Exploring'&&!family){
+      if(this.energy>65&&this.stamina<1){this.behavior='Resting';this.velocity.mult(.85);}else this.wander(.16);
     }
-
-    // flee behavior
-    this.flee(predators);
-    
     super.update();
-    
-    // check life
-    // immortality if obstacles present
-    if (obstacles && obstacles.length > 0) {
-        // Extend lifespan so they don't die, but let birthTime stay so they age/mature
-        this.lifespan += deltaTime / 1000;
-    }
-
-    if (simulation.timer - this.birthTime > this.lifespan) {
-      this.die(preyArray);
-    }
-    
-    // reproduction
-    const age = simulation.timer - this.birthTime;
-    const repConfig = Config.sim.prey.reproduction;
-    const cap = repConfig.cap || 100;
-    const halfCap = cap * 0.5;
-
-    // dynamic reproduction lock logic
-    if (preyArray.length >= cap) {
-        simulation.preyReproductionLocked = true;
-    } else if (preyArray.length <= halfCap && simulation.preyReproductionLocked) {
-        simulation.preyReproductionLocked = false;
-    }
-    
-    // strict dependency: if no predators reproduction is zero
-    // this overrides everything
-    if (predators.length === 0) {
-        return;
-    }
-    
-    // only reproduce if below cap and not locked
-    const canReproduce = !simulation.preyReproductionLocked && preyArray.length < cap;
-
-    // dynamic reproduction rate
-    let dynamicChance = repConfig.chance;
-    
-    if (Config.dynamic && Config.dynamic.enabled) {
-        const dyn = Config.dynamic.prey;
-        const currentPop = preyArray.length;
-        
-        // dependency check
-        if (dyn.dependency && dyn.dependency.enabled) {
-            const minRatio = dyn.dependency.minPredatorRatio || 0.2;
-            if (predators.length < currentPop * minRatio) {
-                 return; // strict cutoff if ratio is bad
-            }
-        }
-        
-        // population density checks
-        if (currentPop > dyn.highPopThreshold) {
-            dynamicChance *= dyn.reproductionNerf; // overpopulation dampening
-        } else if (currentPop < dyn.lowPopThreshold) {
-            dynamicChance *= dyn.reproductionBuff; // endangered species protection
-        }
-        
-        // ecosystem balance checks
-        const predPop = predators.length;
-        if (currentPop > 0 && Config.dynamic.ratio) {
-            const ratio = predPop / currentPop;
-            const ratioCfg = Config.dynamic.ratio;
-
-            if (ratio > ratioCfg.high) {
-                // too many predators panic breeding
-                dynamicChance *= dyn.highRatioBuff;
-            } else if (ratio < ratioCfg.low) {
-                // too few predators relax breeding
-                dynamicChance *= dyn.lowRatioNerf;
-            }
-        }
-    } else {
-        // fallback to legacy behavior if dynamic disabled
-        const predatorCount = predators.length;
-        let pressure = map(predatorCount, 0, 10, 0.3, 1.5, true); 
-        dynamicChance *= pressure;
-    }
-
-    // Obstacle mode growth boost
-    if (obstacles && obstacles.length > 0 && Config.sim.obstacles && Config.sim.obstacles.growthMultiplier) {
-        dynamicChance *= Config.sim.obstacles.growthMultiplier;
-    }
-
-    if (canReproduce && age > repConfig.ageThreshold && random() < dynamicChance) {
-      this.reproduce(preyArray);
+    const cooldown= Math.max(15, Config.sim.prey.reproduction.interval-Config.sim.prey.reproduction.chance*400);
+    if(this.fertility>0 && age>Config.sim.prey.reproduction.ageThreshold && this.energy>=76 && simulation.timer-this.lastBirth>cooldown/Math.max(.35,this.fertility) && preyArray.length<Config.sim.prey.reproduction.cap){
+      const partner=this.mate(simulation.preyGrid,Config.sim.prey.reproduction.ageThreshold,76,cooldown);
+      if(partner)this.reproduce(partner);
     }
   }
 
@@ -125,19 +52,24 @@ class Prey extends Agent {
     let count = 0;
     
     // optimization: pre-calculate squared sense radius
-    const senseSq = this.dna.sense * this.dna.sense;
+    const threatRadius=this.dna.sense*(this.energy<35?.36:.60);
+    const senseSq=threatRadius*threatRadius;
 
-    for (let predator of predators) {
+    if(simulation.timer >= (this.nextThreatScan||0)){
+      this.nextThreatScan=simulation.timer+.10+(this.agentId%5)*.008;
+      this.threats=simulation.predatorGrid.query(this.position.x,this.position.y,threatRadius).filter(p=>!p.removed && (p.position.x-this.position.x)**2+(p.position.y-this.position.y)**2<threatRadius**2 && !simulation.environment.blocked(this.position,p.position));
+    }
+    for (let predator of this.threats||[]) {
       // optimization: manual squared distance calculation
       let dx = this.position.x - predator.position.x;
       let dy = this.position.y - predator.position.y;
       let distSq = dx * dx + dy * dy;
       
-      if (distSq < senseSq) {
+      if (!predator.removed && distSq < senseSq) {
         let away = p5.Vector.sub(this.position, predator.position);
         away.normalize();
         // accuracy: need actual distance for division
-        let distance = Math.sqrt(distSq);
+        let distance = Math.max(0.001,Math.sqrt(distSq));
         away.div(distance); 
         fleeVector.add(away);
         count++;
@@ -149,10 +81,12 @@ class Prey extends Agent {
       let desired = fleeVector.copy();
       
       // determine max speed based on stamina
-      let maxSpeed = this.dna.speed;
-      if (this.stamina > 0) {
+      let maxSpeed = this.speed*(simulation.timer<(this.injurySlowUntil||0)?.72:1);
+      if(this.stamina<.15)this.sprintExhausted=true;
+      if(this.stamina>1.2)this.sprintExhausted=false;
+      if (!this.sprintExhausted) {
           maxSpeed *= Config.sim.prey.burstSpeedMultiplier;
-          this.stamina -= Config.sim.prey.stamina.drainRate * (deltaTime / 1000);
+          this.stamina=Math.max(0,this.stamina-Config.sim.prey.stamina.drainRate/60);
       } else {
           maxSpeed *= Config.sim.prey.exhaustedSpeedMultiplier;
       }
@@ -167,27 +101,24 @@ class Prey extends Agent {
     } else {
         // recovery
         if (this.stamina < Config.sim.prey.stamina.max) {
-            this.stamina += Config.sim.prey.stamina.recoveryRate * (deltaTime / 1000);
+            this.stamina=Math.min(Config.sim.prey.stamina.max,this.stamina+Config.sim.prey.stamina.recoveryRate/60);
         }
         // limit to normal speed if not fleeing
-        this.velocity.limit(this.dna.speed);
+        this.velocity.limit(this.speed);
     }
+    return count>0;
   }
 
-  reproduce(preyArray) {
-    // pass mutated dna to child
-    const childDNA = {
-      speed: this.mutate(this.dna.speed, Config.sim.mutationRate),
-      size: this.mutate(this.dna.size, Config.sim.mutationRate),
-      sense: this.mutate(this.dna.sense, Config.sim.mutationRate),
-      generation: this.generation + 1
-    };
-    preyArray.push(new Prey(this.position.x, this.position.y, childDNA));
+  reproduce(partner) {
+    const child=simulation.addPrey(this.position.x,this.position.y,Agent.child(this,partner));
+    if(child){LifeCycle.connect(child,this,partner);for(const p of [this,partner]){p.energy-=23;p.lastBirth=simulation.timer;p.offspring++;}}
   }
 
   die(preyArray) {
     let index = preyArray.indexOf(this);
     if (index > -1) {
+      this.removed=true;
+      this.deathTime=simulation.timer;
       preyArray.splice(index, 1);
       
       // calculate total population for sound logic
@@ -235,7 +166,9 @@ class Prey extends Agent {
         colorHex = preyColors; // fallback for legacy string config
     }
 
-    fill(colorHex);
-    ellipse(this.position.x, this.position.y, this.size);
+    fill(this.pigment());
+    const chewing=this.behavior==='Feeding'&&this.feedingOn;
+    const pulse=chewing?Math.sin(simulation.timer*23)*.10:0;
+    ellipse(this.position.x,this.position.y,this.size*(1+pulse),this.size*(1-pulse*.65));
   }
 }

@@ -9,10 +9,128 @@ class Agent {
     // if no DNA provided, generate random based on config defaults
     this.dna = dna || this.generateDNA();
     
+    const bounds = Agent.bounds;
+    this.dna.alleles ||= Object.fromEntries(Object.entries(bounds).map(([k,[lo,hi]])=>{
+      if(k==='pigment')return [k,[0,0]];
+      const v=this.dna[k] ?? random(lo,hi);
+      return [k,[v,Math.max(lo,Math.min(hi,v*random(.85,1.15)))]];
+    }));
+    for(const k of Object.keys(bounds))this.dna[k]=(this.dna.alleles[k][0]+this.dna.alleles[k][1])/2;
     this.generation = this.dna.generation || 1;
     
     this.size = this.dna.size;
+    this.speed=this.dna.speed;
+    this.agentId = ++simulation.nextAgentId;
+    this.name = ['Ari','Vela','Nox','Kiro','Sora','Ira','Mira','Oren','Luma','Rin'][Math.floor(random(10))] + '-' + this.agentId;
+    this.parents = this.dna.parents || [];
+    this.personality = [['Curious',this.dna.curiosity],['Cautious',1-this.dna.boldness],['Bold',this.dna.boldness],['Social',this.dna.sociability]].sort((a,b)=>b[1]-a[1])[0][0];
+    this.lineage=this.dna.lineage||String(this.agentId);
+    this.learning=[0,0,0];this.action=0;this.nextDecision=random(1.5);this.rewardEnergy=this.energy;this.collisions=0;this.breaks=0;
+    this.energy = dna ? 45 : random(65,95);
+    this.rewardEnergy=this.energy;
+    this.behavior = 'Exploring';
+    this.lastBirth = simulation.timer;
+    this.offspring = 0;
+    this.memory = [];
+    this.contacts = new Map();
+    this.socialScores = [0,0,0];
+    this.socialAction = Math.floor(random(3));
+    this.nextSocial = simulation.timer + random(.2,1.2);
+    this.socialEnergy = this.energy;
+    this.socialVector = null;
+    this.nearby = 0;
+    this.knowledgeShared = 0;
+    this.manipulation=0;this.objectInteractions=0;this.objectScores=[0,0,0,0];this.nextObjectDecision=random(1.4);this.objectEnergy=this.energy;this.objectTrial=false;
     this.color = color(255);
+    this.health=100;this.lastInjury=-100;this.wanderAngle=random(Math.PI*2);this.nextWander=0;
+    this.travelOrigin={x,y};this.nextTravelCheck=simulation.timer+3;this.escapeUntil=0;
+  }
+
+  static bounds={speed:[.8,4],size:[4,13],sense:[40,210],curiosity:[0,1],boldness:[0,1],sociability:[0,1],pigment:[0,1],efficiency:[.7,1.25],learningRate:[.03,.25],longevity:[.75,1.3]};
+  static child(a,b){
+    const alleles={};let mutations=0;
+    for(const [k,[lo,hi]] of Object.entries(Agent.bounds)){
+      alleles[k]=[a,b].map(p=>{let v=p.dna.alleles[k][Math.floor(random(2))];if(random()<Config.sim.mutationRate){v+=random(-.08,.08)*(hi-lo);mutations++;}return Math.max(lo,Math.min(hi,v));});
+    }
+    return {alleles,generation:Math.max(a.generation,b.generation)+1,parents:[a.name,b.name],lineage:a.lineage===b.lineage?a.lineage:[a.lineage,b.lineage].sort().join('+').split('+').filter((v,i,arr)=>arr.indexOf(v)===i).slice(0,8).join('+'),mutations};
+  }
+  mate(grid,age,energy,cooldown){
+    let best=null,dist=10000;
+    for(const b of grid.query(this.position.x,this.position.y,100)){
+      if(b===this||b.removed||b.fertility<=0||simulation.timer-b.birthTime<age||b.energy<energy||simulation.timer-b.lastBirth<cooldown/Math.max(.35,b.fertility))continue;
+      const d=(b.position.x-this.position.x)**2+(b.position.y-this.position.y)**2;
+      if(d<dist&&!simulation.environment.blocked(this.position,b.position)){best=b;dist=d;}
+    }
+    return best;
+  }
+  learn(){
+    if(simulation.timer<this.nextDecision)return;
+    const reward=(this.energy-this.rewardEnergy)*.1;
+    this.learning[this.action]+=this.dna.learningRate*(reward-this.learning[this.action]);
+    this.rewardEnergy=this.energy;
+    if(random()<.12+this.dna.curiosity*.22)this.action=Math.floor(random(3));
+    else this.action=this.learning.indexOf(Math.max(...this.learning));
+    this.nextDecision=simulation.timer+1.5;
+  }
+  remember(x,y,kind,value=1){
+    const t=simulation.timer;
+    const match=this.memory.find(m=>m.kind===kind && (m.x-x)**2+(m.y-y)**2<400);
+    if(match){match.x=x;match.y=y;match.time=t;match.value=Math.max(match.value,value);return;}
+    this.memory.push({x,y,kind,value,time:t});
+    if(this.memory.length>12){const i=this.memory.findIndex(m=>m.kind==='visited');this.memory.splice(i<0?0:i,1);}
+  }
+  socialStep(){
+    const t=simulation.timer;
+    if(t<this.nextSocial)return;
+    this.nextSocial=t+1.2;
+    const reward=(this.energy-this.socialEnergy)*.1;
+    this.socialScores[this.socialAction]+=this.dna.learningRate*(reward-this.socialScores[this.socialAction]);
+    this.socialEnergy=this.energy;
+    const grid=this instanceof Prey?simulation.preyGrid:simulation.predatorGrid;
+    const peers=[];for(const b of grid.query(this.position.x,this.position.y,75)){if(b!==this&&!b.removed&&(b.position.x-this.position.x)**2+(b.position.y-this.position.y)**2<75**2&&!simulation.environment.blocked(this.position,b.position)){peers.push(b);if(peers.length===8)break;}}
+    this.nearby=peers.length;
+    this.memory=this.memory.filter(m=>t-m.time<75);
+    for(const [id,c] of this.contacts)if(t-c.last>45)this.contacts.delete(id);
+    for(const b of peers){
+      const c=this.contacts.get(b.agentId)||{name:b.name,count:0,last:t};
+      c.count++;c.last=t;this.contacts.set(b.agentId,c);
+    }
+    while(this.contacts.size>16)this.contacts.delete(this.contacts.keys().next().value);
+    const scores=this.socialScores.map((v,i)=>v+(i===1?this.dna.sociability*.04:0));
+    this.socialAction=random()<.15+this.dna.curiosity*.15?Math.floor(random(3)):scores.indexOf(Math.max(...scores));
+    this.socialVector=null;
+    if(!peers.length)return;
+    if(this.socialAction===1){
+      let dx=0,dy=0;
+      for(const b of peers){dx+=b.position.x-this.position.x;dy+=b.position.y-this.position.y;}
+      this.socialVector=createVector(dx/peers.length,dy/peers.length).limit(1).mult(.035);
+    }else if(this.socialAction===2){
+      const b=peers[Math.floor(random(peers.length))];
+      const m=b.memory.filter(m=>t-m.time<30).sort((a,b)=>b.time-a.time)[0];
+      if(m&&random()<this.dna.sociability){this.remember(m.x,m.y,m.kind,m.value*.8);this.knowledgeShared++;}
+      this.socialVector=b.velocity.copy().sub(this.velocity).limit(.04);
+    }
+  }
+  objectStep(){
+    const t=simulation.timer;
+    if(t<this.nextObjectDecision)return;
+    const env=simulation.environment;
+    const nearby=env.objects.some(o=>(o.x-this.position.x)**2+(o.y-this.position.y)**2<(o.r+35)**2);
+    if(this.objectTrial){const reward=(this.energy-this.objectEnergy)*.1;this.objectScores[this.manipulation]+=this.dna.learningRate*(reward-this.objectScores[this.manipulation]);}
+    this.objectTrial=nearby;
+    this.objectEnergy=this.energy;
+    this.nextObjectDecision=t+1.4;
+    if(!nearby){this.manipulation=0;return;}
+    this.manipulation=random()<.22+this.dna.curiosity*.28?Math.floor(random(4)):this.objectScores.indexOf(Math.max(...this.objectScores));
+  }
+  pigment(){
+    const theme=Config.theme.current;
+    if(this.cachedPigmentTheme===theme && this.cachedPigment)return this.cachedPigment;
+    const colors=Config.theme[Config.theme.current].agents[this instanceof Prey?'prey':'predator'];
+    const p=this.dna.pigment*(colors.length-1),i=Math.min(colors.length-2,Math.floor(p));
+    const a=colors[i],b=colors[i+1],t=p-i;
+    this.cachedPigmentTheme=theme;
+    return this.cachedPigment='#'+[1,3,5].map(k=>Math.round(parseInt(a.slice(k,k+2),16)*(1-t)+parseInt(b.slice(k,k+2),16)*t).toString(16).padStart(2,'0')).join('');
   }
 
   generateDNA() {
@@ -28,10 +146,39 @@ class Agent {
   }
 
   update() {
+    this.learn();
+    this.socialStep();
+    this.objectStep();
+    this.recoverMotion();
+    if(this.socialVector && this.behavior==='Exploring')this.applyForce(this.socialVector);
+    if(this.behavior==='Feeding'&&this.feedingOn){this.velocity.mult(0);this.acceleration.mult(0);simulation.environment?.resolve(this);return;}
+    simulation.separateBody(this);
+    simulation.environment?.avoid(this);
     this.velocity.add(this.acceleration);
+    this.velocity.limit(this.speed * (this instanceof Prey ? Config.sim.prey.burstSpeedMultiplier : Config.sim.predator.burstSpeedMultiplier));
     this.position.add(this.velocity);
     this.acceleration.mult(0);
     this.checkEdges();
+    simulation.environment?.resolve(this);
+  }
+
+  wander(strength=.13){LifeCycle.explore(this,strength);}
+  recoverMotion(){
+    const t=simulation.timer;
+    if(t>=this.nextTravelCheck){
+      const d=Math.hypot(this.position.x-this.travelOrigin.x,this.position.y-this.travelOrigin.y);
+      if(d<18 && !['Feeding','Resting'].includes(this.behavior)){this.wanderAngle=random(Math.PI*2);this.explorationTarget=null;this.nextExplore=0;this.escapeUntil=t+random(1,2.5);}
+      this.travelOrigin={x:this.position.x,y:this.position.y};this.nextTravelCheck=t+3;
+    }
+    if(t<this.escapeUntil&&!['Feeding','Fleeing','Hunting','Resting'].includes(this.behavior)){
+      this.acceleration.mult(.25);this.wander(.45);this.foodTarget=null;
+    }
+  }
+  metabolize(base) {
+    const speed = this.velocity.mag();
+    this.energy -= (base*(.65+.35*this.vitality) + .13*speed*speed + .035*this.size + .001*this.dna.sense)/60/this.dna.efficiency;
+    if(this.energy>65&&simulation.timer-this.lastInjury>8)this.health=Math.min(100,this.health+.10*this.vitality);
+    return this.energy > 0 && this.health>0;
   }
 
   applyForce(force) {

@@ -3,6 +3,12 @@ class Simulation {
     this.prey = [];
     this.predators = [];
     this.timer = 0;
+    this.nextAgentId = 0;
+    this.preyGrid = new SpatialGrid();
+    this.bodyGrid = new SpatialGrid(24);
+    this.predatorGrid = new SpatialGrid();
+    this.accumulator = 0;
+    this.peakTotal = 0;
     this.isPaused = false;
     this.state = 1; // 1 title 2 sim 3 end
     
@@ -20,12 +26,6 @@ class Simulation {
     // reproduction lock states
     this.preyReproductionLocked = false;
     this.predatorReproductionLocked = false;
-
-    // obstacles
-    this.obstacles = [];
-    this.nextObstacleSpawn = -1; // next season start
-    this.obstaclePeriodEnd = -1; // current season end
-    this.nextIndividualSpawn = -1; // next single spawn
   }
 
   init() {
@@ -75,16 +75,14 @@ class Simulation {
     this.prey = [];
     this.predators = [];
     this.timer = 0;
+    this.accumulator = 0;
     this.isPaused = false;
     this.resetStats();
+    this.environment = new Environment(width,height);
+    if (typeof inspector !== "undefined" && inspector) inspector.selected = null;
     
     this.preyReproductionLocked = false;
     this.predatorReproductionLocked = false;
-
-    this.obstacles = [];
-    this.nextObstacleSpawn = -1;
-    this.obstaclePeriodEnd = -1;
-    this.nextIndividualSpawn = -1;
     
     // re-roll samples on reset
     this.initializeSamples();
@@ -128,114 +126,87 @@ class Simulation {
         soundManager.playTrack('soundtrack', true);
     }
     
+    this.ecology.sample(this);
     loop();
   }
   
+  recordDeath(species,cause){this.mortality[species][cause]=(this.mortality[species][cause]||0)+1;}
+
   resetStats() {
+      this.ecology=new Ecology();
+      this.mortality={prey:{},predator:{}};this.combat={attacks:0,resisted:0};
+      this.peakTotal = 0;
       this.peakPrey = 0;
       this.peakPredator = 0;
       this.maxGenerations = 1;
+      this.nextGenerationCheck=0;
+      this.generationMilestones={prey:1,predator:1};
+      this.extinctionState={prey:false,predator:false};
   }
 
   update() {
     if (this.state !== 2 || this.isPaused) return;
 
-    this.timer += deltaTime / 1000;
+    this.accumulator = Math.min(this.accumulator + Math.min(deltaTime, 100), 50);
+    while(this.accumulator >= 1000/60 && this.state === 2) {
+      this.accumulator -= 1000/60;
+      this.tick();
+    }
+  }
 
+  tick() {
+    this.timer += 1/60;
+    this.environment.update(1/60);
+    this.peakTotal = Math.max(this.peakTotal,this.prey.length+this.predators.length);
+    this.predatorGrid.rebuild(this.predators);
+    this.preyGrid.rebuild(this.prey);
+
+    this.bodyGrid.rebuild([...this.prey,...this.predators]);
     // update stats
     if (this.prey.length > this.peakPrey) this.peakPrey = this.prey.length;
     if (this.predators.length > this.peakPredator) this.peakPredator = this.predators.length;
 
-    // manage obstacles
-    if (Config.sim.obstacles) {
-        const obsCfg = Config.sim.obstacles;
-        
-        // Automatic Spawning Logic (Controlled by enabled flag)
-        if (obsCfg.enabled) {
-            // init start time if not set
-            if (this.nextObstacleSpawn === -1 && this.obstaclePeriodEnd === -1) {
-                 this.nextObstacleSpawn = obsCfg.startTime; 
-            }
-
-            // check start period (season)
-            if (this.nextObstacleSpawn !== -1 && this.timer >= this.nextObstacleSpawn && this.obstaclePeriodEnd === -1) {
-                 let duration = random(obsCfg.periodDuration.min, obsCfg.periodDuration.max);
-                 this.obstaclePeriodEnd = this.timer + duration;
-                 this.nextObstacleSpawn = -1; 
-                 this.nextIndividualSpawn = this.timer; 
-            }
-
-            // inside active period
-            if (this.obstaclePeriodEnd !== -1) {
-                 if (this.timer >= this.nextIndividualSpawn && this.obstacles.length < obsCfg.maxCount) {
-                     let padding = 100;
-                     let lifespan = random(obsCfg.individualLifespan.min, obsCfg.individualLifespan.max);
-                     
-                     this.obstacles.push(new Obstacle(
-                         random(padding, width - padding), 
-                         random(padding, height - padding),
-                         lifespan
-                     ));
-                     
-                     let rate = random(obsCfg.spawnRate.min, obsCfg.spawnRate.max);
-                     this.nextIndividualSpawn = this.timer + rate;
-                 }
-                 
-                 if (this.timer >= this.obstaclePeriodEnd) {
-                     this.obstaclePeriodEnd = -1;
-                     this.nextIndividualSpawn = -1;
-                     let interval = random(obsCfg.spawnInterval.min, obsCfg.spawnInterval.max);
-                     this.nextObstacleSpawn = this.timer + interval;
-                 }
-            }
-        }
-        
-        // Lifecycle Management (Runs ALWAYS regardless of enabled flag)
-        for (let i = this.obstacles.length - 1; i >= 0; i--) {
-            if (this.obstacles[i].lifespan && this.obstacles[i].lifespan !== Infinity) {
-                if (this.timer - this.obstacles[i].birthTime > this.obstacles[i].lifespan) {
-                    this.obstacles.splice(i, 1);
-                }
-            }
-        }
-    }
-
     // update prey
     for (let i = this.prey.length - 1; i >= 0; i--) {
-      this.prey[i].update(this.prey, this.predators, this.obstacles);
+      this.prey[i].update(this.prey, this.predators);
     }
 
+    this.preyGrid.rebuild(this.prey);
     // update predators
     for (let i = this.predators.length - 1; i >= 0; i--) {
-      this.predators[i].update(this.prey, this.predators, this.obstacles);
+      this.predators[i].update(this.prey, this.predators);
     }
 
+    this.resolveBodies();
+    this.resolveHuntContacts();
+    this.ecology.sample(this);
     // check extinction
-    if (this.timer > 5 && this.prey.length === 0 && this.predators.length === 0) {
+    if (this.prey.length === 0 && this.predators.length === 0) {
         this.end();
+        return;
     }
     
     // update generation
-    this.checkGeneration();
+    this.peakTotal = Math.max(this.peakTotal,this.prey.length+this.predators.length);
+    if(this.timer>=(this.nextGenerationCheck||0)){this.checkGeneration();this.nextGenerationCheck=this.timer+.5;}
   }
 
   checkGeneration() {
-      // logic: if over 50% population is new generation, advance
-      // global tracking simplified metric
-      let totalPop = this.prey.length + this.predators.length;
-      if (totalPop === 0) return;
-      
-      let nextGenCount = 0;
-      for (let p of this.prey) {
-          if (p.generation > this.maxGenerations) nextGenCount++;
+    for(const [key,list,reward] of [['prey',this.prey,3],['predator',this.predators,2]]){
+      const extinct=list.length===0;
+      if(extinct!==this.extinctionState[key]){
+        this.extinctionState[key]=extinct;
+        if(extinct)uiManager.showWarning(key.toUpperCase()+' EXTINCT · '+this.userSamples[key]+' SAMPLES LEFT');
       }
-      for (let p of this.predators) {
-          if (p.generation > this.maxGenerations) nextGenCount++;
+      if(!list.length)continue;
+      const next=this.generationMilestones[key]+1;
+      if(list.filter(a=>a.generation>=next).length>list.length/2){
+        this.generationMilestones[key]=next;
+        this.userSamples[key]+=reward;
+        uiManager.showWarning('GENERATION '+next+' · +'+reward+' '+key.toUpperCase()+' SAMPLES');
       }
-      
-      if (nextGenCount > totalPop * 0.5) {
-          this.maxGenerations++;
-      }
+      for(const a of list)this.maxGenerations=Math.max(this.maxGenerations,a.generation);
+    }
   }
 
   end() {
@@ -254,7 +225,7 @@ class Simulation {
       if (typeof uiManager !== 'undefined') {
           uiManager.showCinematicEnd({
               time: formatTime(this.timer),
-              peak: this.peakPrey + this.peakPredator,
+              peak: this.peakTotal,
               generations: this.maxGenerations
           });
       }
@@ -273,6 +244,8 @@ class Simulation {
 
       if (targetList && targetList.length > 0) {
           const index = floor(random(targetList.length));
+          this.recordDeath(targetList===this.prey?'prey':'predator','observer');
+          targetList[index].removed=true;targetList[index].deathTime=this.timer;
           targetList.splice(index, 1);
           soundManager.playKill();
       }
@@ -281,81 +254,137 @@ class Simulation {
   display() {
     if (this.state === 1) return; // title handled in sketch.js
     
-    // display agents
-    for (let o of this.obstacles) o.display();
-    for (let p of this.prey) p.display();
-    for (let p of this.predators) p.display();
+    this.environment?.display();
+    // Batched Canvas2D paths avoid one p5 draw call per organism.
+    if(typeof drawingContext==='undefined'){for(const p of this.prey)p.display();for(const p of this.predators)p.display();return;}
+    const ctx=drawingContext,groups=new Map();
+    for(const list of [this.prey,this.predators])for(const a of list){const c=a.pigment();let g=groups.get(c);if(!g)groups.set(c,g=[]);g.push(a);}
+    ctx.save();
+    for(const [color,group] of groups){ctx.fillStyle=color;ctx.beginPath();for(const a of group){const r=a.size*.5,p=a.position,pulse=a.feedingOn?Math.sin(this.timer*23)*.1:0;const rx=r*(1+pulse),ry=r*(1-pulse*.65);ctx.moveTo(p.x+rx,p.y);ctx.ellipse(p.x,p.y,rx,ry,0,0,Math.PI*2);}ctx.fill();}
+    ctx.restore();
   }
 
-  addObstacle(x, y) {
-    this.obstacles.push(new Obstacle(x, y, Infinity));
-  }
-
-  removeObstacleGlobal() {
-      if (this.obstacles.length > 0) {
-          // remove random one
-          const index = floor(random(this.obstacles.length));
-          this.obstacles.splice(index, 1);
+  resolveHuntContacts(){
+    for(const p of this.predators){
+      const a=p.huntTarget;if(!a||a.removed||p.removed||p.behavior!=='Hunting'||this.timer<(p.nextAttack||0))continue;
+      const dx=a.position.x-p.position.x,dy=a.position.y-p.position.y,reach=(a.size+p.size)/2+4;
+      if(dx*dx+dy*dy<=reach*reach&&!this.environment.blocked(p.position,a.position)){
+        const index=this.prey.indexOf(a);if(index>=0)p.attack(this.prey,index);
       }
-  }
-
-  removeObstacleAt(x, y) {
-    const mousePos = createVector(x, y);
-    for (let i = this.obstacles.length - 1; i >= 0; i--) {
-        const obs = this.obstacles[i];
-        // radius is roughly size/2. add margin for easier clicking
-        if (obs.position.dist(mousePos) < (obs.size / 2) + 20) {
-            this.obstacles.splice(i, 1);
-            return; // remove one at a time
-        }
     }
   }
 
-  removeLastObstacle() {
-      if (this.obstacles.length > 0) {
-          this.obstacles.pop();
+  separateBody(a){
+    let fx=0,fy=0;
+    for(const b of this.bodyGrid.query(a.position.x,a.position.y,26)){
+      if(a===b||b.removed)continue;
+      const dx=a.position.x-b.position.x,dy=a.position.y-b.position.y,d2=dx*dx+dy*dy;
+      const range=(a.size+b.size)*.5+3;
+      if(d2>=range*range||d2<1e-8)continue;
+      const d=Math.sqrt(d2),f=.28*(1-d/range);
+      fx+=dx/d*f;fy+=dy/d*f;
+    }
+    a.applyForce(createVector(fx,fy).limit(.35));
+  }
+
+  bodyPositionFree(a,x,y){
+    const r=a.size/2,p={x,y},env=this.environment;
+    if(x<r||y<r||x>env.w-r||y>env.h-r||env.solidAt(p,r))return false;
+    if(env.objects.some(o=>(x-o.x)**2+(y-o.y)**2<(r+o.r)**2))return false;
+    for(const entry of env.foodGrid.query(x,y,r+3)){
+      const f=entry.patch;if(f.amount>.5&&(x-f.x)**2+(y-f.y)**2<(r+env.foodRadius(f))**2)return false;
+    }
+    return true;
+  }
+
+  resolveBodies(){
+    const agents=[...this.prey,...this.predators];
+    // Multiple local position iterations resolve dense contacts without all-pairs scans.
+    for(let pass=0;pass<4;pass++){
+      this.bodyGrid.rebuild(agents);
+      let changed=0;
+      for(const a of agents){
+        for(const b of this.bodyGrid.query(a.position.x,a.position.y,26)){
+          if(b.agentId<=a.agentId||b.removed)continue;
+          let dx=b.position.x-a.position.x,dy=b.position.y-a.position.y;
+          const min=(a.size+b.size)*.5+.25,d2=dx*dx+dy*dy;
+          if(d2>=min*min)continue;
+          let d=Math.sqrt(d2);
+          if(d<1e-8){const angle=(a.agentId*.61803398875+b.agentId*.381966)*Math.PI*2;dx=Math.cos(angle);dy=Math.sin(angle);d=1; }
+          const nx=dx/d,ny=dy/d,actual=Math.sqrt(d2),push=min-actual+.01;
+          const ax=a.position.x,ay=a.position.y,bx=b.position.x,by=b.position.y;
+          const moveA=this.bodyPositionFree(a,ax-nx*push/2,ay-ny*push/2);
+          const moveB=this.bodyPositionFree(b,bx+nx*push/2,by+ny*push/2);
+          if(moveA&&moveB){a.position.x-=nx*push/2;a.position.y-=ny*push/2;b.position.x+=nx*push/2;b.position.y+=ny*push/2;changed++;}
+          else if(moveA&&this.bodyPositionFree(a,ax-nx*push,ay-ny*push)){a.position.x-=nx*push;a.position.y-=ny*push;changed++;}
+          else if(moveB&&this.bodyPositionFree(b,bx+nx*push,by+ny*push)){b.position.x+=nx*push;b.position.y+=ny*push;changed++;}
+          // Remove only approaching relative normal velocity, preserve tangential movement.
+          const closing=(a.velocity.x-b.velocity.x)*nx+(a.velocity.y-b.velocity.y)*ny;
+          if(closing>0){const impulse=closing*.5;a.velocity.x-=nx*impulse;a.velocity.y-=ny*impulse;b.velocity.x+=nx*impulse;b.velocity.y+=ny*impulse;}
+        }
       }
+      if(!changed)break;
+    }
+  }
+
+  placeBody(a,x,y){
+    const r=a.size/2,env=this.environment;
+    const free=(px,py)=>this.bodyPositionFree(a,px,py)&&!this.prey.some(b=>(px-b.position.x)**2+(py-b.position.y)**2<(r+b.size/2+1)**2)&&!this.predators.some(b=>(px-b.position.x)**2+(py-b.position.y)**2<(r+b.size/2+1)**2);
+    for(let i=0;i<48;i++){
+      const radius=i===0?0:4+Math.sqrt(i)*6,angle=i*2.399963;
+      const px=Math.max(r,Math.min(env.w-r,x+Math.cos(angle)*radius)),py=Math.max(r,Math.min(env.h-r,y+Math.sin(angle)*radius));
+      if(free(px,py)){a.position.x=px;a.position.y=py;return true;}
+    }
+    return false;
   }
 
   addPrey(x, y, dna = null, ignoreSamples = false) {
+    if(this.prey.length >= Config.sim.prey.reproduction.cap) return;
     // if user initiated check samples
     if (!dna && !ignoreSamples) {
         if (this.state === 2 && this.userSamples.prey <= 0) {
             uiManager.showWarning("OUT OF PREY SAMPLES");
             return;
         }
-        if (this.state === 2) this.userSamples.prey--;
     }
 
     // pass null so agent constructor calls generatedna
     const p = new Prey(x, y, dna);
+    if(!this.placeBody(p,x,y)){if(!dna&&!ignoreSamples)uiManager.showWarning('NO SPACE TO INTRODUCE PREY');return;}
+    if(!dna&&!ignoreSamples&&this.state===2)this.userSamples.prey--;
     
     // force generation sync if user spawned
     if (!dna) {
-        p.generation = this.maxGenerations;
+        p.generation = 1;
     }
     
     this.prey.push(p);
+    if(dna)this.ecology.births.prey++;else if(!ignoreSamples)this.ecology.introductions.prey++;
+    return p;
   }
 
   addPredator(x, y, dna = null, ignoreSamples = false) {
+    if(this.predators.length >= Config.sim.predator.populationCap) return;
     // if user initiated check samples
     if (!dna && !ignoreSamples) {
         if (this.state === 2 && this.userSamples.predator <= 0) {
             uiManager.showWarning("OUT OF PREDATOR SAMPLES");
             return;
         }
-        if (this.state === 2) this.userSamples.predator--;
     }
 
     // do not create partial dna object here
     const p = new Predator(x, y, dna);
+    if(!this.placeBody(p,x,y)){if(!dna&&!ignoreSamples)uiManager.showWarning('NO SPACE TO INTRODUCE PREDATOR');return;}
+    if(!dna&&!ignoreSamples&&this.state===2)this.userSamples.predator--;
     
     if (!dna) {
-        p.generation = this.maxGenerations;
+        p.generation = 1;
     }
     
     this.predators.push(p);
+    if(dna)this.ecology.births.predator++;else if(!ignoreSamples)this.ecology.introductions.predator++;
+    return p;
   }
 
   togglePause() {
