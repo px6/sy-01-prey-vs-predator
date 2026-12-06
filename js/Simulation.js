@@ -12,18 +12,15 @@ class Simulation {
     this.isPaused = false;
     this.state = 1; // 1 title 2 sim 3 end
     
-    // stats tracking
     this.peakPrey = 0;
     this.peakPredator = 0;
-    this.maxGenerations = 1; // gen tracking
+    this.maxGenerations = 1;
     
-    // user sample limits
     this.userSamples = {
         prey: 0,
         predator: 0
     };
     
-    // reproduction lock states
     this.preyReproductionLocked = false;
     this.predatorReproductionLocked = false;
   }
@@ -32,7 +29,6 @@ class Simulation {
     this.state = 1;
     this.resetStats();
     
-    // pre initialize samples before start
     this.initializeSamples();
   }
 
@@ -42,7 +38,6 @@ class Simulation {
   }
 
   initializeSamples() {
-    // initialize random user samples
     
     if (typeof Config === 'undefined') {
         console.error("critical config undefined in initializesamples");
@@ -64,7 +59,6 @@ class Simulation {
     this.userSamples.prey = floor(random(pMin, pMax));
     this.userSamples.predator = floor(random(predMin, predMax));
     
-    // safety check
     this.userSamples.prey = Math.max(0, this.userSamples.prey);
     this.userSamples.predator = Math.max(0, this.userSamples.predator);
     
@@ -89,17 +83,14 @@ class Simulation {
     this.preyReproductionLocked = false;
     this.predatorReproductionLocked = false;
     
-    // re-roll samples on reset
     this.initializeSamples();
 
-    // based on config
     
     if (typeof Config === 'undefined' || !Config.sim) {
         console.error("critical config.sim undefined in reset");
         return;
     }
 
-    // prey start count
     let preyStartConfig = Config.sim.prey.startCount;
     let preyCount = 0;
     
@@ -109,7 +100,6 @@ class Simulation {
         preyCount = parseInt(preyStartConfig);
     }
     
-    // predator start count
     let predStartConfig = Config.sim.predator.startCount;
     let predCount = 0;
     
@@ -128,7 +118,6 @@ class Simulation {
       this.addPredator(random(width), random(height), null, true);
     }
     
-    // music playing
     if (typeof soundManager !== 'undefined') {
         soundManager.playTrack('soundtrack', true);
     }
@@ -174,17 +163,14 @@ class Simulation {
     this.preyGrid.rebuild(this.prey);
 
     this.bodyGrid.rebuild(this.prey,this.predators);
-    // update stats
     if (this.prey.length > this.peakPrey) this.peakPrey = this.prey.length;
     if (this.predators.length > this.peakPredator) this.peakPredator = this.predators.length;
 
-    // update prey
     for (let i = this.prey.length - 1; i >= 0; i--) {
       this.prey[i].update(this.prey, this.predators);
     }
 
     this.preyGrid.rebuild(this.prey);
-    // update predators
     for (let i = this.predators.length - 1; i >= 0; i--) {
       this.predators[i].update(this.prey, this.predators);
     }
@@ -194,13 +180,11 @@ class Simulation {
     this.resolveGroupDefense();
     if(this.timer>=this.nextCommunityScan){this.updateCommunities();this.nextCommunityScan=this.timer+2;}
     this.ecology.sample(this);
-    // check extinction
     if (this.prey.length === 0 && this.predators.length === 0) {
         this.end();
         return;
     }
     
-    // update generation
     this.peakTotal = Math.max(this.peakTotal,this.prey.length+this.predators.length);
     if(this.timer>=(this.nextGenerationCheck||0)){this.checkGeneration();this.nextGenerationCheck=this.timer+.5;}
   }
@@ -248,7 +232,7 @@ class Simulation {
   exportBiologicalState(){return BiologicalState.capture(this.prey,this.predators);}
 
   updateCommunities(){
-    // Identify persistent reciprocal-bond components for observation only.
+    // mutual bonds only. this is just for observation
     const groups=[],usedIds=new Set();
     for(const [species,list] of [['prey',this.prey],['predator',this.predators]]){
       const living=new Set(list.filter(a=>!a.removed)),seen=new Set();
@@ -318,7 +302,7 @@ class Simulation {
   }
 
   removeRandomAgent() {
-      // 50/50 chance to remove prey or predator
+      // 50/50 prey or pred
       let targetList = null;
       if (this.prey.length > 0 && this.predators.length > 0) {
           targetList = random() < 0.5 ? this.prey : this.predators;
@@ -339,18 +323,18 @@ class Simulation {
   }
 
   display() {
-    if (this.state === 1) return; // title handled in sketch.js
+    if (this.state === 1) return;
     
     this.environment?.display();
-    // Batched Canvas2D paths avoid one p5 draw call per organism.
+    // batch paths instead of calling p5 for every organism
     if(typeof drawingContext==='undefined'){for(const p of this.prey)p.display();for(const p of this.predators)p.display();return;}
     const ctx=drawingContext,t=this.timer;
     this.agentFrame||=new AgentFrame();
     this.agentFrame.capture(this.prey,this.predators,t);
     ctx.save();
     this.agentFrame.draw2D(ctx);
-    // Draw the opaque meal at the capture-facing edge, above the body layer.
-    // Discrete bites remove mass; no alpha fading or trailing world-space position.
+    // meal stays at the capture-facing edge
+    // remove bites of mass. dont fade it or leave it trailing behind
     for(const p of this.predators){
       const m=p.mealVisual;if(!m||t>=m.end)continue;
       const u=Math.max(0,Math.min(.999,(t-m.start)/(m.end-m.start)));
@@ -392,7 +376,7 @@ class Simulation {
     const items=this.observationItems(mode,selected);
     ctx.save();ctx.lineWidth=1;ctx.font='9px Arial';ctx.textAlign='center';ctx.textBaseline='bottom';
     if(mode==='family'&&selected&&!selected.removed){ctx.strokeStyle=Config.theme[Config.theme.current].text;ctx.globalAlpha=.22;ctx.setLineDash([3,5]);ctx.beginPath();for(const item of items){if(item.agent===selected)continue;ctx.moveTo(selected.position.x,selected.position.y);ctx.lineTo(item.agent.position.x,item.agent.position.y);}ctx.stroke();ctx.setLineDash([]);}
-    // Rings remain visible at high population; labels are limited to avoid clutter.
+    // keep rings but limit labels when its crowded
     const labels=items.length<=160;
     for(const {agent:a,label,color} of items){const x=a.position.x,y=a.position.y,r=a.size/2+3;ctx.strokeStyle=color;ctx.globalAlpha=.75;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.stroke();if(labels||a===selected||mode==='family'){ctx.fillStyle=Config.theme[Config.theme.current].text;ctx.globalAlpha=.8;ctx.fillText(label,x,y-r-2);}}
     ctx.restore();
@@ -405,7 +389,7 @@ class Simulation {
       if(a.behavior!=='Defending'||!a.defenseEligible()||!p||p.removed||t<(a.nextDefenseHit||0))continue;
       const reach=(a.size+p.size)*.5+3;
       if((a.position.x-p.position.x)**2+(a.position.y-p.position.y)**2>reach*reach||env.blocked(a.position,p.position))continue;
-      // Recheck local strength at contact; no remote damage or solo execution.
+      // check strength again at contact. no ranged damage or solo kill
       let allies=0;
       for(const b of this.preyGrid.query(p.position.x,p.position.y,65))if(b.defenseTarget===p&&b.defenseEligible()&&Math.hypot(b.position.x-p.position.x,b.position.y-p.position.y)<=65&&!env.blocked(b.position,p.position))allies++;
       if(allies<3)continue;
@@ -458,7 +442,7 @@ class Simulation {
 
   resolveBodies(){
     const agents=this.bodyAgentsScratch||=[];agents.length=0;for(const a of this.prey)agents.push(a);for(const a of this.predators)agents.push(a);
-    // Multiple local position iterations resolve dense contacts without all-pairs scans.
+    // resolve crowded contacts locally, no all-pairs scan
     for(let pass=0;pass<4;pass++){
       this.bodyGrid.rebuild(agents);
       let changed=0;
@@ -477,7 +461,7 @@ class Simulation {
           if(moveA&&moveB){a.position.x-=nx*push/2;a.position.y-=ny*push/2;b.position.x+=nx*push/2;b.position.y+=ny*push/2;changed++;}
           else if(moveA&&this.bodyPositionFree(a,ax-nx*push,ay-ny*push,true)){a.position.x-=nx*push;a.position.y-=ny*push;changed++;}
           else if(moveB&&this.bodyPositionFree(b,bx+nx*push,by+ny*push,true)){b.position.x+=nx*push;b.position.y+=ny*push;changed++;}
-          // Remove only approaching relative normal velocity, preserve tangential movement.
+          // remove approaching normal velocity only, keep sliding
           const closing=(a.velocity.x-b.velocity.x)*nx+(a.velocity.y-b.velocity.y)*ny;
           if(closing>0){const impulse=closing*.5;a.velocity.x-=nx*impulse;a.velocity.y-=ny*impulse;b.velocity.x+=nx*impulse;b.velocity.y+=ny*impulse;}
         }
@@ -515,7 +499,6 @@ class Simulation {
 
   addPrey(x, y, dna = null, ignoreSamples = false) {
     if(this.prey.length >= Config.sim.prey.reproduction.cap) return;
-    // if user initiated check samples
     if (!dna && !ignoreSamples) {
         if (this.state === 2 && this.userSamples.prey <= 0) {
             uiManager.showWarning("OUT OF PREY SAMPLES");
@@ -523,12 +506,12 @@ class Simulation {
         }
     }
 
-    // pass null so agent constructor calls generatedna
+    // null lets the constructor generate the dna
     const p = new Prey(x, y, dna);
     if(!this.placeBody(p,x,y)){if(!dna&&!ignoreSamples)uiManager.showWarning('NO SPACE TO INTRODUCE PREY');return;}
     if(!dna&&!ignoreSamples&&this.state===2)this.userSamples.prey--;
     
-    // force generation sync if user spawned
+    // sync gen for user samples
     if (!dna) {
         p.generation = 1;
     }
@@ -541,7 +524,6 @@ class Simulation {
 
   addPredator(x, y, dna = null, ignoreSamples = false) {
     if(this.predators.length >= Config.sim.predator.populationCap) return;
-    // if user initiated check samples
     if (!dna && !ignoreSamples) {
         if (this.state === 2 && this.userSamples.predator <= 0) {
             uiManager.showWarning("OUT OF PREDATOR SAMPLES");
@@ -549,7 +531,7 @@ class Simulation {
         }
     }
 
-    // do not create partial dna object here
+    // dont pass partial dna here
     const p = new Predator(x, y, dna);
     if(!this.placeBody(p,x,y)){if(!dna&&!ignoreSamples)uiManager.showWarning('NO SPACE TO INTRODUCE PREDATOR');return;}
     if(!dna&&!ignoreSamples&&this.state===2)this.userSamples.predator--;
@@ -571,7 +553,7 @@ class Simulation {
     
     if (this.isPaused) {
         noLoop();
-        soundManager.pause(); // stop with fade
+        soundManager.pause();
     } else {
         loop();
         soundManager.resume();
@@ -608,7 +590,6 @@ class Simulation {
               break;
           case 'sfxVol':
               Config.audio.sfxVolume = value / 100;
-              // update sfx volumes immediately
               if (soundManager) {
                   const sfxVol = Config.audio.sfxVolume;
                   if (soundManager.spawnSounds) {

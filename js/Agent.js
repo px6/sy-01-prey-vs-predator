@@ -1,4 +1,4 @@
-// On-demand numerical snapshot for research/export. Live agents remain ordinary objects.
+// only pack the numbers when we need them. actual agents stay as objects
 class BiologicalState {
   static fields=['energy','health','stamina','stress','size','speed','vitality','fertility','effectiveFertility','ageFraction','birthTime','lifespan','agingDelay','experience','explorationDrive','resourceAvailability','nutritionReceived','nutritionProvided'];
   static capture(prey,predators){
@@ -22,9 +22,6 @@ class Agent {
     this.velocity = createVector(0, 0);
     this.acceleration = createVector(0, 0);
     
-    // gens
-    // dna: { speed: float, size: float, sense: float, generation: int }
-    // if no DNA provided, generate random based on config defaults
     this.dna = dna || this.generateDNA();
     
     const bounds = Agent.bounds;
@@ -66,8 +63,7 @@ class Agent {
     this.travelOrigin={x,y};this.nextTravelCheck=simulation.timer+3;this.escapeUntil=0;
   }
 
-  // Contextual utility scores: dimensionless priorities, not probabilities.
-  // Hard survival constraints remain in the species controllers.
+  // these are scores btw, not probabilities
   motivations(predator,threat=false,balance=null){
     const t=simulation.timer,clamp=x=>Math.max(0,Math.min(1,x)),hunger=clamp((100-this.energy)/70),stress=clamp(this.stress||0),injury=clamp((100-this.health)/70);
     const cfg=predator?Config.sim.predator:Config.sim.prey;
@@ -127,7 +123,7 @@ class Agent {
     this.applyForce(createVector(behind.x-this.position.x,behind.y-this.position.y).setMag(this.speed*.45).sub(this.velocity).limit(.25));
     return true;
   }
-  // Learned roles summarize rewarded activity, not inherited or assigned classes.
+  // roles come from what they actually do. not something they inherit
   rewardSkill(role,amount){
     if(!(amount>0))return;
     this.skills||={};this.skills[role]=Math.min(1,(this.skills[role]||0)+amount*this.dna.learningRate*(1-(this.skills[role]||0)));
@@ -186,8 +182,8 @@ class Agent {
     this.memory.push({x,y,kind,value,time:t});
     if(this.memory.length>12){const i=this.memory.findIndex(m=>m.kind==='visited');this.memory.splice(i<0?0:i,1);}
   }
-  // A bond is a bounded, decaying record of repeated voluntary proximity.
-  // Groups are connected components of reciprocal bonds, not assigned factions.
+  // bonds build up over time and decay if they stop hanging around
+  // groups come from mutual bonds. not predefined factions
   communityStep(peers){
     const t=simulation.timer,env=simulation.environment;
     for(const [id,b] of this.bonds){
@@ -206,12 +202,12 @@ class Agent {
     if(this.bonds.size>16){const ranked=[...this.bonds.entries()].sort((a,b)=>b[1].strength-a[1].strength);this.bonds=new Map(ranked.slice(0,16));}
     this.communityPeers=peers.filter(p=>this.hasBond(p));
     if(this.communityPeers.length){
-      // Share a recent observation, not another agent's live internal knowledge.
+      // share what was seen, not everything the other agent knows
       for(const peer of this.communityPeers){
         const m=peer.memory.find(m=>['danger','shelter','food','hunt'].includes(m.kind)&&t-m.time<12&& !this.memory.some(n=>n.kind===m.kind&&Math.hypot(n.x-m.x,n.y-m.y)<20&&n.time>=m.time));
         if(m){this.remember(m.x,m.y,m.kind,m.value*.8);const copy=this.memory.find(n=>n.kind===m.kind&&Math.hypot(n.x-m.x,n.y-m.y)<20);if(copy)copy.time=m.time;this.knowledgeShared++;this.rewardSkill('Scout',.25);break;}
       }
-      // A slow-moving estimate of the area repeatedly occupied by familiar peers.
+      // rough estimate of where familiar peers usually hang around
       if(!this.territory)this.territory={x:this.position.x,y:this.position.y};
       this.territory.x+=(this.position.x-this.territory.x)*.08;
       this.territory.y+=(this.position.y-this.territory.y)*.08;
@@ -220,7 +216,7 @@ class Agent {
   hasBond(peer){
     return !!peer&&!peer.removed&&(this.bonds.get(peer.agentId)?.strength||0)>=.35&&(peer.bonds?.get(this.agentId)?.strength||0)>=.35;
   }
-  // Local influence is based on observed familiar peers, not an assigned ruler.
+  // influence is local, no assigned leader
   societyStep(peers){
     const t=simulation.timer,env=simulation.environment;
     const influence=p=>.45*p.experience+.25*p.health/100+.2*p.dna.sociability+.1*Math.min(1,p.knowledgeShared/10);
@@ -236,7 +232,7 @@ class Agent {
       for(const p of rivals){const x=this.position.x-p.position.x,y=this.position.y-p.position.y,d=Math.hypot(x,y);if(d>0&&d<35){dx+=x/d*(1-d/35);dy+=y/d*(1-d/35);}}
       this.rivalVector=createVector(dx,dy).limit(.08);
     }
-    // A shared refuge is an observed location, never a globally assigned destination.
+    // refuge is a place they found themselves
     this.sharedShelter=null;
     for(const p of trusted){
       const m=p.memory.find(m=>m.kind==='shelter'&&t-m.time<25&&Math.hypot(m.x-this.position.x,m.y-this.position.y)<this.dna.sense&&!env.blocked(this.position,m));
@@ -317,13 +313,12 @@ class Agent {
   }
 
   generateDNA() {
-    // override in subclasses
     return { speed: 1, size: 10, sense: 50 };
   }
 
   mutate(value, rate) {
     if (random() < rate) {
-      return value * random(0.9, 1.1); // +/- 10% variation
+      return value * random(0.9, 1.1);
     }
     return value;
   }

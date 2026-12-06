@@ -3,26 +3,32 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    
-    <!-- meta tags -->
-    <title>SY-01 | PAX RED</title>
-    <meta name="description" content="A minimal simulation exploring emergent behavior in abstract ecological systems.">
-    <meta name="author" content="PAX RED">
-    <meta name="keywords" content="simulation, prey, predator, p5js, emergent behavior, artificial life, ecosystem, autonomous behaviour, autonomous agents, multi-agent environment, Pax Red, SY-01, sy01, simulation, prey vs predator">
-    
-    <!-- open graph facebook -->
-    <meta property="og:type" content="website">
-    <meta property="og:url" content="https://simulation01.vrsm.cc">
-    <meta property="og:title" content="SY-01 | PAX RED">
-    <meta property="og:description" content="A minimal scientific simulation exploring emergent behavior in complex ecological systems.">
-    <meta property="og:image" content="assets/img/icon.png">
 
-    <!-- twitter -->
-    <meta property="twitter:card" content="summary_large_image">
-    <meta property="twitter:url" content="https://simulation01.vrsm.cc">
-    <meta property="twitter:title" content="SY-01 | PAX RED">
-    <meta property="twitter:description" content="A minimal scientific simulation exploring emergent behavior in complex ecological systems.">
-    <meta property="twitter:image" content="assets/img/icon.png">
+
+    <title>SY-01 | Artificial Life &amp; Emergent Intelligence</title>
+    <meta name="description" content="Explore artificial life in an interactive predator-prey ecosystem. Observe genetic inheritance, evolution, learning, cooperation and emergent behavior across generations.">
+    <meta name="author" content="Pax Red">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+
+
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="SY-01">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:url" content="https://simulation01.vrsm.cc/">
+    <meta property="og:title" content="SY-01 | Artificial Life &amp; Emergent Intelligence">
+    <meta property="og:description" content="Explore artificial life in an interactive predator-prey ecosystem. Observe genetic inheritance, evolution, learning, cooperation and emergent behavior across generations.">
+    <meta property="og:image" content="https://simulation01.vrsm.cc/assets/img/social-preview.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="SY-01, Artificial Life and Emergent Intelligence by Pax Red">
+
+
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:url" content="https://simulation01.vrsm.cc/">
+    <meta name="twitter:title" content="SY-01 | Artificial Life &amp; Emergent Intelligence">
+    <meta name="twitter:description" content="Explore artificial life in an interactive predator-prey ecosystem. Observe genetic inheritance, evolution, learning, cooperation and emergent behavior across generations.">
+    <meta name="twitter:image" content="https://simulation01.vrsm.cc/assets/img/social-preview.png">
+    <meta name="twitter:image:alt" content="SY-01, Artificial Life and Emergent Intelligence by Pax Red">
 
     <link rel="icon" href="assets/img/icon.png" type="image/png">
     <link rel="stylesheet" href="style.css?v=20261206-2155">
@@ -30,15 +36,15 @@
     <script async src="https://unpkg.com/@phosphor-icons/web"></script>
     <script defer src="libraries/p5.min.js"></script>
     <script defer src="libraries/p5.sound.min.js"></script>
-    
-    <!-- system modules -->
+
+
     <script defer src="js/Config.js?v=20261206-1605"></script>
     <script defer src="js/SoundManager.js?v=20261206-1654"></script>
     <script defer src="js/LifeCycle.js?v=20261206-2025"></script>
     <script defer src="js/Agent.js?v=20261206-2025"></script>
     <script defer src="js/Prey.js?v=20261206-2015"></script>
     <script defer src="js/Predator.js?v=20261206-2025"></script>
-    <script defer src="js/UIManager.js?v=20261206-2145"></script>
+    <script defer src="js/UIManager.js?v=20261206-2225"></script>
     <script defer src="js/SpatialGrid.js?v=20261206-1905"></script>
     <script defer src="js/Environment.js?v=20261206-2025"></script>
     <script defer src="js/AgentInspector.js?v=20261206-2145"></script>
@@ -47,21 +53,44 @@
     <script defer src="js/AgentFrame.js?v=20261206-1617"></script>
     <script defer src="js/Simulation.js?v=20261206-2120"></script>
     <script defer src="js/Sketch.js?v=20261206-2120"></script>
-    
-    <link rel="canonical" href="https://simulation01.vrsm.cc">
+
+    <link rel="canonical" href="https://simulation01.vrsm.cc/">
 
     <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
+  "@type": "WebApplication",
+  "@id": "https://simulation01.vrsm.cc/#application",
   "name": "SY-01",
+  "alternateName": "SY-01: Artificial Life & Emergent Intelligence",
+  "description": "Explore artificial life in an interactive predator-prey ecosystem. Observe genetic inheritance, evolution, learning, cooperation and emergent behavior across generations.",
+  "url": "https://simulation01.vrsm.cc/",
+  "image": "https://simulation01.vrsm.cc/assets/img/social-preview.png",
+  "applicationCategory": "EducationalApplication",
+  "applicationSubCategory": "Artificial life and ecological simulation",
+  "operatingSystem": "Any",
+  "browserRequirements": "JavaScript and HTML5 Canvas",
+  "inLanguage": "en",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "EUR"
+  },
   "author": {
     "@type": "Person",
-    "name": "Pax Red"
+    "name": "Pax Red",
+    "url": "https://pax.red/"
   },
-  "applicationCategory": "Simulation",
-  "description": "A minimal scientific simulation exploring emergent behavior in complex ecological systems.",
-  "url": "https://simulation01.vrsm.cc"
+  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "keywords": "artificial life, emergent intelligence, predator-prey simulation, agent-based modeling, genetic inheritance, evolution, ecological simulation",
+  "featureList": [
+    "Autonomous prey and predators",
+    "Diploid genetic inheritance and mutation",
+    "Individual learning and social behavior",
+    "Interactive observation and interventions",
+    "Seeded experiments and research data exports"
+  ]
 }
 </script>
 
@@ -72,12 +101,12 @@
 <section id="sy-onboarding" aria-label="SY-01 introduction" aria-busy="true"><div class="intro-wrap">
       <div class="intro-eyebrow">PAX RED / SYSTEM STUDY 01</div>
       <h1>SY-01</h1>
-      <div class="intro-sub">ARTIFICIAL LIFE · ECOLOGICAL SIMULATION</div>
-      <p class="intro-first">An experimental ecosystem in which autonomous prey and predators compete for resources, reproduce, inherit traits and adapt through experience.</p>
-      <p class="intro-description">Observe how individuals and communities evolve over generations. Intervene when necessary using limited samples, or let the ecosystem develop on its own.</p>
-      <p class="intro-note">An experimental model of artificial life, not a prediction of real ecosystems.</p>
+      <div class="intro-sub">ARTIFICIAL LIFE · EMERGENT INTELLIGENCE</div>
+      <p class="intro-first">An experiment in artificial life, evolution and emergent intelligence.</p>
+      <p class="intro-description">Observe autonomous prey and predators as they compete for resources, inherit traits, learn and form social structures across generations. Intervene using limited samples, or let the ecosystem develop on its own.</p>
+      <p class="intro-note">An experimental model, not a prediction of real ecosystems.</p>
       <button class="intro-begin" id="sy-start" disabled>INITIALIZING…</button>
     </div></section>
-<noscript>SY-01 requires JavaScript.</noscript>
+<noscript>SY-01 is a browser-based artificial life simulation by Pax Red. JavaScript is required to run the interactive ecosystem.</noscript>
 </body>
 </html>

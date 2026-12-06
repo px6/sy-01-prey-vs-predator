@@ -1,12 +1,10 @@
-// Renewable resource patches and solid circular terrain. Simulation coordinates are pixels.
 class Environment {
   constructor(w,h) {
     this.w=w;this.h=h;
     this.food=[];this.obstacles=[];this.walls=[];this.objects=[];
     const scale=Math.min(w,h);
     this.doorways=[];
-    // Randomized layouts in four separate regions. Keep structures compact
-    // and reserve clear corridors between regions.
+    // keep the structures in their own regions with enough space inbetween
     const wall=(x1,y1,x2,y2)=>this.walls.push({x1,y1,x2,y2,r:3});
     const regions=[{x:.08,y:.08},{x:.55,y:.08},{x:.08,y:.55},{x:.55,y:.55}];
     for(let i=regions.length-1;i>0;i--){const j=Math.floor(random(i+1));[regions[i],regions[j]]=[regions[j],regions[i]];}
@@ -15,7 +13,7 @@ class Environment {
       const zone=regions[i],rw=Math.min(w*.28,Math.max(52,size*random(.105,.18))),rh=Math.min(h*.28,Math.max(52,size*random(.105,.18)));
       if(rw<40||rh<40)continue;
       const x=zone.x*w+random(0,Math.max(0,w*.37-rw)),y=zone.y*h+random(0,Math.max(0,h*.37-rh));
-      // Rotate/reflect each local structure independently without leaving its bounds.
+      // rotate/reflect each structure without going outside its region
       const flipX=random()<.5,flipY=random()<.5,swap=random()<.5;
       const point=(u,v)=>{if(swap)[u,v]=[v,u];return {x:x+(flipX?1-u:u)*rw,y:y+(flipY?1-v:v)*rh};};
       const edge=(u,v,U,V)=>{const a=point(u,v),b=point(U,V);wall(a.x,a.y,b.x,b.y);};
@@ -28,8 +26,7 @@ class Environment {
         const door=point(.5,1);this.doorways.push({...door,r:Math.max(20,gap*(swap?rh:rw)/2+8)});
       }
     }
-    // Randomize within bounded free-space constraints, using the actual radius.
-    // Leave corridors wide enough for mature agents and reserve doorway clearance.
+    // use the actual radius. dont block the corridors/doors
     const obstacleCount=Math.max(2,Math.min(7,Math.floor(w*h/135000)));
     const objectCount=Math.max(6,Math.min(28,Math.floor(w*h/42000)));
     for(let i=0;i<obstacleCount;i++){
@@ -58,7 +55,7 @@ class Environment {
       if(this.doorways.some(d=>Math.hypot(p.x-d.x,p.y-d.y)<r+d.r+clearance))continue;
       return p;
     }
-    return null; // skip instead of forcing an obstructed placement
+    return null; // skip it if theres no space
   }
   openPoint(x,y,r=5){
     for(let i=0;i<40;i++){
@@ -84,7 +81,7 @@ class Environment {
       p.phaseRemaining=Math.max(0,p.phaseRemaining-dt);
       if(p.phaseRemaining===0)p.phase='Growing';
     }
-    // Consumption can deplete fresh or decaying resources before natural decay completes.
+    // can eat food before it finishes decaying
     if((p.phase==='Fresh'||p.phase==='Decaying')&&p.amount<=.0001){p.amount=0;p.phase='Dormant';p.phaseRemaining=random(3,8);}
   }
   foodStatus(p){
@@ -152,8 +149,7 @@ class Environment {
       }
     }
   }
-  // Swept disk vs wall capsule, using the closest points of the movement and
-  // wall segments. AABB rejection keeps distant walls out of the narrow phase.
+  // swept disk vs wall. skip distant walls first
   wallSweep(a,b,r){
     const minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x),minY=Math.min(a.y,b.y),maxY=Math.max(a.y,b.y);
     for(const w of this.walls){
@@ -167,7 +163,7 @@ class Environment {
     const p=a.position,r=a.size/2,v=a.velocity;
     const start={x:p.x,y:p.y},end={x:p.x+v.x,y:p.y+v.y};
     if(!this.wallSweep(start,end,r)){p.x=end.x;p.y=end.y;return;}
-    // Find the last safe point, then retain tangential motion along the wall.
+    // last safe position, then let it slide along the wall
     let lo=0,hi=1;
     for(let i=0;i<12;i++){
       const m=(lo+hi)*.5,q={x:start.x+v.x*m,y:start.y+v.y*m};
@@ -186,8 +182,7 @@ class Environment {
   safeCorrection(a,x,y){
     const p=a.position,r=a.size/2,q={x,y};
     if(!this.wallSweep(p,q,r)){p.x=x;p.y=y;return true;}
-    // Allow recovery from pre-existing overlap only when moving away from every
-    // overlapping wall, without crossing its centreline or another wall.
+    // if already overlapping let it move out, not deeper or thru the wall
     for(const w of this.walls){
       const R=r+w.r;
       if(this.segmentDistance(p,q,w)>=R-1e-6)continue;
@@ -240,8 +235,7 @@ class Environment {
   contactObject(a,o){
     const dx=a.position.x-o.x,dy=a.position.y-o.y,r=a.size/2+o.r,d2=dx*dx+dy*dy;
     if(d2>(r+2)**2)return;const d=Math.sqrt(d2);
-    // Force contributions accumulate before integration, so multiple agents can move one object.
-    // No target room or barricade reward is supplied.
+    // multiple agents can push the same object. no assigned barricade goal
     if(!o.held&&a.objectIntent?.object===o&&a.behavior==='Moving object'&&a.energy>65){
       const g=a.objectIntent.goal,dx=g.x-o.x,dy=g.y-o.y,d=Math.hypot(dx,dy);
       if(d>2){const force=Math.min(.65,d*.06);o.fx+=dx/d*force;o.fy+=dy/d*force;a.energy-=force*.025;a.objectInteractions++;}
@@ -253,7 +247,7 @@ class Environment {
     }
     this.resolveCircle(a,o.x,o.y,o.r,false);
   }
-  // Local occlusion estimate: eight short rays, no knowledge of room labels.
+  // 8 short rays to see whats covered. no room labels
   coverAt(p,ignore=null){
     let blocked=0;
     for(let i=0;i<8;i++){
@@ -279,14 +273,14 @@ class Environment {
     }
     return best;
   }
-  // Intentional pushing uses ordinary contact forces, not observer teleportation.
+  // actual contact force, no teleporting
   objectPlan(a){
     const p=a.position,t=a.shelterTarget;if(!t)return null;
     let best=null,score=0;
     for(const o of this.objects){
       if(o.held||Math.hypot(o.x-p.x,o.y-p.y)>Math.min(65,a.dna.sense)||this.blocked(p,{x:o.x+(p.x-o.x)/Math.max(1,Math.hypot(p.x-o.x,p.y-o.y))*(o.r+2),y:o.y+(p.y-o.y)/Math.max(1,Math.hypot(p.x-o.x,p.y-o.y))*(o.r+2)}))continue;
       const dx=o.x-t.x,dy=o.y-t.y,d=Math.hypot(dx,dy);if(d<o.r+14||d>65)continue;
-      // Try modest displacements toward a locally perceived refuge, keeping its center clear.
+      // small pushes towards refuge but keep the center clear
       const goal={x:t.x+dx/d*(o.r+12),y:t.y+dy/d*(o.r+12)};
       if(this.solidAt(goal,o.r)||this.wallSweep(o,goal,o.r)||this.objects.some(b=>b!==o&&Math.hypot(goal.x-b.x,goal.y-b.y)<o.r+b.r))continue;
       const gain=Math.min(1,(d-o.r-12)/40);
@@ -309,9 +303,8 @@ class Environment {
     const r=o.r+.05,goal={x:Math.max(r,Math.min(this.w-r,x)),y:Math.max(r,Math.min(this.h-r,y))};
     const circles=[...this.obstacles,...this.objects.filter(b=>b!==o),...agents.filter(a=>!a.removed).map(a=>({x:a.position.x,y:a.position.y,r:a.size*.5}))];
     const clear=(a,b)=>{
-      // The drag clearance is slightly larger than physical contact radius.
-      // Permit tangential or outward motion from an existing contact, but
-      // never allow the swept path to deepen overlap or cross a wall.
+      // drag clearance is a bit bigger than physical contact
+      // let it slide or move away, never deeper into a wall
       for(const w of this.walls){
         const R=r+w.r;
         if(!this.nearWall(a,w,R)&&!this.nearWall(b,w,R)&&
@@ -326,7 +319,7 @@ class Environment {
         const rr=r+c.r,initial=(a.x-c.x)**2+(a.y-c.y)**2;
         const u=Math.max(0,Math.min(1,((c.x-a.x)*dx+(c.y-a.y)*dy)/(d||1)));
         const nearest=(a.x+u*dx-c.x)**2+(a.y+u*dy-c.y)**2;
-        // Permit movement away from a pre-existing contact, never deeper into it.
+        // can move out of an existing contact, not into it
         if(nearest<rr*rr-1e-6&&!(initial<rr*rr&&nearest>=initial-1e-6&&(b.x-c.x)**2+(b.y-c.y)**2>=initial-1e-6))return false;
       }
       return true;
@@ -340,7 +333,7 @@ class Environment {
     };
     const ox=o.x,oy=o.y;
     move(goal);
-    // Axis fallback allows sliding along barriers without teleporting through them.
+    // try each axis so it can slide without going thru barriers
     const dx=Math.abs(goal.x-o.x),dy=Math.abs(goal.y-o.y);
     if(dx>dy){move({x:goal.x,y:o.y});move({x:o.x,y:goal.y});}
     else{move({x:o.x,y:goal.y});move({x:goal.x,y:o.y});}

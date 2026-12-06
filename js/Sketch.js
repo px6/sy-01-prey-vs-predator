@@ -4,7 +4,7 @@ let soundManager;
 let simulation;
 let configData;
 
-// global error handler for debugging on screen
+// debug errors on screen
 window.onerror = function(msg, url, line, col, error) {
    const errorDiv = document.createElement('div');
    errorDiv.style.cssText = 'position:fixed; top:0; left:0; width:100%; background:rgba(0,0,0,0.8); color:#ff5555; padding:20px; z-index:10000; font-family:monospace; white-space:pre-wrap;';
@@ -17,59 +17,48 @@ window.onerror = function(msg, url, line, col, error) {
 function setup() {
   console.log('setup started');
   
-  // create canvas first
   pixelDensity(1);
   const surface=createCanvas(windowWidth, windowHeight);
   surface.elt.id='sy-world';
   installTouchControls(surface.elt);
 
-  // initialize managers
   uiManager = new UIManager();
-  // soundmanager is initialized in preload
+  // soundmanager is already initialized in preload
   simulation = new Simulation();
   
-  // expose for debugging
   window.simulation = simulation; 
   window.soundManager = soundManager;
   
-  // config loaded via config.js
   console.log('config loaded');
 
-  // load sounds with error handling
   try {
-      // soundmanager.preload() called in preload()
       soundManager.setup();
   } catch (e) {
       console.error('soundmanager init failed', e);
   }
 
-  // initialize simulation
   simulation.init();
   uiManager.setup();
   inspector = new AgentInspector();
   uiManager.createOnboarding();
   
-  // disable context menu
   document.oncontextmenu = () => false;
   
   console.log('setup complete');
 }
 
 function preload() {
-    // config is js file no need to loadjson
+    // config is js, no loadjson needed
     
-    // initialize and preload sounds
     soundManager = new SoundManager();
     soundManager.preload();
 }
 
 function draw() {
-  // apply theme background
   let theme = Config.theme[Config.theme.current];
   background(theme.background);
 
   if (simulation.state === 1) {
-    // Onboarding is rendered as a responsive DOM overlay.
   } else {
       if (simulation) {
           if(objectDrag&&(objectDrag.env!==simulation.environment||simulation.state!==2))finishObjectDrag();

@@ -1,11 +1,11 @@
-// Developmental phenotype: inherited DNA stays immutable.
+// dna stays the same, only the expressed traits change with age
 class LifeCycle {
   static curve(t,points){
     for(let i=1;i<points.length;i++){if(t<=points[i][0]){const [a,x]=points[i-1],[b,y]=points[i];const u=Math.max(0,Math.min(1,(t-a)/(b-a)));return x+(y-x)*u;}}
     return points.at(-1)[1];
   }
   static initialize(a,dna){
-    // Founders and observer samples enter as young adults; biological offspring start at birth.
+    // founders/samples start as young adults. actual offspring start at birth
     if(!dna)a.birthTime-=a.lifespan*.30;
     a.sex=random()<.5?'F':'M';a.stress=0;a.mateTarget=null;a.courtshipStart=null;a.pregnancy=null;a.nextMateScan=simulation.timer+random(.1,.8);a.nextFertilityCheck=0;a.effectiveFertility=0;
     a.bornInSimulation=!!dna;a.maturationRecorded=false;a.nutritionReceived=0;a.nutritionProvided=0;
@@ -95,7 +95,7 @@ class LifeCycle {
   static pregnancyStep(a){
     const p=a.pregnancy;if(!p)return;
     const t=simulation.timer,c=this.reproductionConfig(a);
-    // Gestation consumes maternal energy; postpone delivery when there is no safe space.
+    // pregnancy costs energy. delay birth if theres no safe space
     a.energy-=.25/60;
     if(t<p.due||a.energy<12||a.stress>.85||t<(p.retry||0))return;
     if(c.count>=c.cap){p.retry=t+1;return;}

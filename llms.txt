@@ -1,0 +1,11 @@
+# SY-01
+
+> An interactive artificial life experiment by Pax Red exploring evolution, adaptation and emergent intelligence in a predator-prey ecosystem.
+
+SY-01 is a browser-based agent-based simulation. Autonomous organisms inherit traits, reproduce, learn, compete for resources and develop social relationships. Observers can inspect organisms and genealogies, switch map modes, introduce limited samples, manipulate objects, adjust parameters and export research data. Seeded runs support controlled comparisons. The model is experimental and is not a validated prediction of real ecosystems.
+
+## Resources
+- [Simulation](https://simulation01.vrsm.cc/): interactive application
+- [Creator](https://pax.red/): Pax Red
+- [Public source repository](https://github.com/px6/sy-01-prey-vs-predator): published releases; development versions may differ
+- [License](https://www.apache.org/licenses/LICENSE-2.0): Apache 2.0

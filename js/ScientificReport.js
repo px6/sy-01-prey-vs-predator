@@ -1,4 +1,3 @@
-// A shared, self-contained Canvas2D research poster for display and PNG export.
 class ScientificReport {
   static collect(s){
     const e=s.ecology,rows=e.reportHistory.map(r=>({...r}));

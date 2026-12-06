@@ -1,8 +1,8 @@
-// Observational model: does not modify any agent or population.
+// observation only, dont change the actual agents here
 class Ecology {
   constructor(){this.history=[];this.births={prey:0,predator:0};this.matured={prey:0,predator:0};this.juvenileDeaths={prey:0,predator:0};this.introductions={prey:0,predator:0};this.next=0;this.reference=null;this.reportHistory=[];this.reportStride=1;this.nextReport=0;this.foodIntegral=0;this.foodDuration=0;this.geneticHistory=[];this.nextGeneticSample=0;}
-  // Experimental population feedback, not a fitted ecological law.
-  // Smooth the response over 5 simulated seconds to avoid abrupt behavioral switches.
+  // experimental feedback, not a fitted model
+  // smooth over 5 sim secs so behaviour doesnt flip instantly
   static pressure(prey,predators){
     if(!predators)return {mode:'Abundant',hunt:78,rest:5,metabolism:1,aging:1,preyFertility:1,predFertility:1,effort:1};
     const ratio=prey/predators;
@@ -18,7 +18,7 @@ class Ecology {
     this.balance.mode=target.mode;
     return this.balance;
   }
-  // Observational clustering only: normalized expressed traits, no breeding restrictions.
+  // clusters for observation only. no effect on breeding
   static genetics(list,w,h){
     const keys=Object.keys(Agent.bounds),n=list.length;
     const traits={},vectors=[],groups=new Map();
@@ -37,7 +37,7 @@ class Ecology {
     }
     const distance=(a,b)=>Math.sqrt(a.reduce((sum,v,i)=>sum+(v-b[i])**2,0)/keys.length);
     const centroid=vs=>keys.map((_,i)=>vs.reduce((s,v)=>s+v[i],0)/vs.length);
-    // Deterministic greedy clustering, bounded by population; clusters are not taxa.
+    // rough genetic clusters, not actual species
     const clusters=[],members=[];
     for(const v of vectors){
       let best=null,d=.12;
@@ -70,7 +70,7 @@ class Ecology {
     const K=Math.max(1,Math.min(Config.sim.prey.reproduction.cap,food.length*1.5));
     const previous=this.history.at(-1),dt=previous?s.timer-previous.t:0;
     if(!this.reference)this.reference={p,h};
-    // Illustrative logistic LV reference parameters, not fitted estimates.
+    // reference values only. not fitted to our data
     const alpha=.045,beta=.002,delta=.00065,gamma=.035;
     for(let i=0;i<Math.ceil(dt*10);i++){
       const step=dt/Math.ceil(dt*10),x=this.reference.p,y=this.reference.h;

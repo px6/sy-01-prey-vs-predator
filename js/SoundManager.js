@@ -25,22 +25,18 @@ class SoundManager {
   }
 
   preload() {
-    // music
     this.soundtrack = loadSound("assets/sound/soundtrack.ogg");
     this.outro = loadSound("assets/sound/outro.ogg");
 
-    // interactions
     this.killSound = loadSound("assets/sound/interactions/kill.mp3");
     this.clickSound = loadSound("assets/sound/interactions/click.mp3");
     this.tapSound = loadSound("assets/sound/interactions/tap.mp3");
     
-    // randomized spawn sounds
     this.spawnSounds = [];
     for (let i = 1; i <= 8; i++) {
         this.spawnSounds.push(loadSound(`assets/sound/interactions/spawn/s${i}.mp3`));
     }
 
-    // despawn sound
     this.despawnSound = loadSound("assets/sound/interactions/despawn.mp3");
     
     this.nomnomSounds = [
@@ -52,8 +48,8 @@ class SoundManager {
   }
 
   setup(){
-    // One playback per decoded asset; reserve mix headroom and bound actual voices.
-    // SFX use decoded buffers directly, avoiding p5's per-play position worklet.
+    // one playback per decoded asset. leave some headroom
+    // play decoded buffers directly. avoid the p5 position worklet per sound
     for(const sound of this.effects())sound.playMode('untilDone');
     for(const sound of [this.soundtrack,this.outro])if(sound){sound.playMode('restart');sound.setVolume(0);}
     this.refreshSfx();

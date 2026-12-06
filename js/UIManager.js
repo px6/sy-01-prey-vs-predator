@@ -5,7 +5,6 @@ class UIManager {
   }
 
   setup() {
-    // create ui container
     this.uiContainer = createDiv('');
     this.uiContainer.id('ui-layer');
     this.uiContainer.style('position', 'absolute');
@@ -15,29 +14,22 @@ class UIManager {
     this.uiContainer.style('height', '100%');
     this.uiContainer.style('pointer-events', 'none');
 
-    // cinematic overlay
     this.createCinematicOverlay();
 
-    // stats card top left
     this.createStatsCard();
 
-    // settings panel top right
     this.createSettingsPanel();
 
-    // controls bottom center
     this.createControls();
     this.createTouchControls();
 
-    // footer credits bottom right
     this.createFooter();
     this.createObservationDock();
 
-    // user guidance bottom left
     this.createWorkstation();
 
-    // initial theme apply
     this.applyTheme();
-    this.updateThemeColors(); // ensure colors are populated on start
+    this.updateThemeColors();
     this.updateVisibility(simulation.state);
   }
 
@@ -52,10 +44,10 @@ class UIManager {
     if(!existing)panel.innerHTML=`<div class="intro-wrap">
       <div class="intro-eyebrow">PAX RED / SYSTEM STUDY 01</div>
       <h1>SY-01</h1>
-      <div class="intro-sub">ARTIFICIAL LIFE · ECOLOGICAL SIMULATION</div>
-      <p class="intro-first">An experimental ecosystem in which autonomous prey and predators compete for resources, reproduce, inherit traits and adapt through experience.</p>
-      <p class="intro-description">Observe how individuals and communities evolve over generations. Intervene when necessary using limited samples, or let the ecosystem develop on its own.</p>
-      <p class="intro-note">An experimental model of artificial life, not a prediction of real ecosystems.</p>
+      <div class="intro-sub">ARTIFICIAL LIFE · EMERGENT INTELLIGENCE</div>
+      <p class="intro-first">An experiment in artificial life, evolution and emergent intelligence.</p>
+      <p class="intro-description">Observe autonomous prey and predators as they compete for resources, inherit traits, learn and form social structures across generations. Intervene using limited samples, or let the ecosystem develop on its own.</p>
+      <p class="intro-note">An experimental model, not a prediction of real ecosystems.</p>
       <button class="intro-begin" id="sy-start" disabled>INITIALIZING…</button>
     </div>`;
     if(!existing)document.body.appendChild(panel);
@@ -66,10 +58,10 @@ class UIManager {
     button.onclick=()=>{
       if(button.disabled)return;
       button.disabled=true;
-      // Unlock Web Audio within the actual user gesture, without starting music.
+      // unlock audio during the actual tap, dont start music yet
       try{if(typeof userStartAudio==='function')Promise.resolve(userStartAudio()).catch(console.warn);}catch(e){console.warn(e);}
       const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      // One overlay only: fade its content, turn its background white, then fade the panel itself.
+      // one overlay. fade content first then the bg
       const content=panel.querySelector('.intro-wrap');
       const begin=()=>{
         try{simulation.start();this.updateVisibility(2);}
@@ -182,7 +174,7 @@ class UIManager {
     this.statsCard.style('top', '24px');
     this.statsCard.style('left', '24px');
     
-    // Compact, theme-aware event notification. Never intercept world input.
+    // toast should never block map input
     this.warningBanner = createDiv('');
     this.warningBanner.class('sy-toast');
     this.warningBanner.parent(document.body);
@@ -196,7 +188,7 @@ class UIManager {
     const match=message.match(/^GENERATION (\d+) · \+(\d+) (PREY|PREDATOR) SAMPLES$/);
     const extinct=message.match(/^(PREY|PREDATOR) EXTINCT · (\d+) SAMPLES LEFT$/);
     const data=details|| (match?{kind:'reward',species:match[3].toLowerCase(),generation:match[1],amount:match[2]}:extinct?{kind:'extinct',species:extinct[1].toLowerCase(),amount:extinct[2]}:{kind:'warning',message});
-    // Failed introductions are transient feedback, not historical events.
+    // failed spawns are feedback, not actual events
     if(/^OUT OF (PREY|PREDATOR) SAMPLES$/.test(message)){
       data.kind='no-samples';
       this.toastQueue=this.toastQueue.filter(item=>item.kind!=='no-samples');
@@ -263,7 +255,6 @@ class UIManager {
   }
 
   createSettingsPanel() {
-    // music toggle button
     this.musicToggleBtn = createButton('<i class="ph-bold ph-music-note"></i>');this.musicToggleBtn.elt.setAttribute('aria-label','Toggle music');
     this.musicToggleBtn.class('settings-trigger pointer-events-auto');
     this.musicToggleBtn.parent(this.uiContainer);
@@ -277,26 +268,20 @@ class UIManager {
     this.musicToggleBtn.mouseClicked(() => {
         soundManager.playClick();
         
-        // safety check for soundmanager
         if (typeof soundManager === 'undefined' || !soundManager) {
             console.error("SoundManager not initialized");
             return;
         }
 
-        // use new togglemusic method
         if (typeof soundManager.toggleMusic === 'function') {
             const isPaused = soundManager.toggleMusic();
             
-            // update icon
             const icon = this.musicToggleBtn.elt.querySelector('i');
             if (icon) {
-                // clean up all potential classes
                 icon.classList.remove('ph-music-note', 'ph-x');
-                // show music note when playing x when paused
                 icon.classList.add(isPaused ? 'ph-x' : 'ph-music-note');
             }
             
-            // update slider state
             const slider = document.getElementById('music-slider');
             if (slider) {
                 slider.disabled = isPaused;
@@ -308,7 +293,6 @@ class UIManager {
         }
     });
 
-    // settings trigger
     this.settingsBtn = createButton('<i class="ph ph-gear"></i>');this.settingsBtn.elt.setAttribute('aria-label','Settings');
     this.settingsBtn.class('settings-trigger pointer-events-auto');
     this.settingsBtn.parent(this.uiContainer);
@@ -325,7 +309,7 @@ class UIManager {
       panel.classList.toggle('active');
     });
 
-    // Values correspond to actual runtime parameters, not arbitrary slider indices.
+    // actual param values, not slider indices
     this.settingsSpecs=[
       {key:'preyInterval',label:'Prey birth cooldown',min:5,max:45,step:.1,value:Config.sim.prey.reproduction.interval-Config.sim.prey.reproduction.chance*400,unit:'s',digits:1},
       {key:'predHunt',label:'Predator birth cooldown',min:8,max:60,step:.1,value:Config.sim.predator.breedingInterval,unit:'s',digits:1},
@@ -364,7 +348,6 @@ class UIManager {
     });
 
     root.querySelector('[data-research]').onclick=()=>this.openResearch();
-    // initialize slider state if already muted
     setTimeout(() => {
         if (soundManager && soundManager.isMusicMuted) {
              const slider = document.getElementById('music-slider');
@@ -430,7 +413,6 @@ class UIManager {
     this.controlsDiv.style('left', '50%');
     this.controlsDiv.style('transform', 'translateX(-50%)');
 
-    // event listeners
     setTimeout(() => {
         document.getElementById('btn-pause').onclick = () => {
             soundManager.playClick();
@@ -602,7 +584,6 @@ class UIManager {
     this.footerDiv.style('flex-direction', 'column');
     this.footerDiv.style('align-items', 'flex-start');
 
-    // binding about click
     setTimeout(() => {
         const aboutLink = document.getElementById('about-link');
         if (aboutLink) {
@@ -615,7 +596,6 @@ class UIManager {
   }
 
   showAbout() {
-      // create about modal if not exists
       if (!document.getElementById('about-overlay')) {
           this.createAboutOverlay();
       }
@@ -625,7 +605,7 @@ class UIManager {
       
       this.aboutWasRunning=simulation.state===2&&!simulation.isPaused;
       if (this.aboutWasRunning) {
-          document.getElementById('btn-pause').click(); // trigger pause click to update ui
+          document.getElementById('btn-pause').click(); // pause via button so the icon updates too
       }
   }
 
@@ -635,7 +615,7 @@ class UIManager {
     ['ph-crosshair','Manual placement','Select MANUAL, choose a species, then click or tap the map. Press Esc to cancel, or tap the armed species again.'],
     ['ph-minus-circle','Remove organisms','Select a batch size and REMOVE to remove random organisms from the population.'],
     ['ph-hand','Move objects','Drag movable square objects to modify the environment. Walls and solid terrain remain fixed.'],
-    ['ph-users-three','Map modes','Use the icons beneath the population index to view communities, roles, family or genetic clusters.'],
+    ['ph-users-three','Map modes','Use the map mode icons in the population panel or mobile analytics drawer to view communities, roles, family or genetic clusters.'],
     ['ph-pause','Pause / resume','Use the top toolbar to pause or resume observation. Inspection and interventions remain available while paused.'],
     ['ph-gear','Settings & research','Adjust simulation parameters, toggle inspection, start seeded experiments and export research data.']
   ];
@@ -651,9 +631,9 @@ class UIManager {
                 <button id="close-about" class="icon-btn" type="button" aria-label="Close About"><i class="ph-bold ph-x"></i></button>
             </div>
             <div class="sy-about-intro">
-              <p class="sy-about-lead">SY-01 is an experimental artificial life simulation exploring emergence, evolution and adaptation within autonomous ecological systems.</p>
-              <p>Organisms develop through biological life stages, inherit genetic characteristics, learn from experience, compete for resources and interact with their environment.</p>
-              <p>The system explores the relationship between individual intelligence, natural selection and ecological stability through individual decisions and intergenerational adaptation.</p>
+              <p class="sy-about-lead">SY-01 is an experiment in artificial life and emergent intelligence, developed by Pax Red.</p>
+              <p>Autonomous prey and predators compete for resources, reproduce through genetic inheritance, learn from experience and develop social relationships in a shared environment.</p>
+              <p>Observe how individual decisions, environmental pressures and inherited variation shape populations over time. Seeded experiments and research exports support repeatable observation under controlled settings. The system is experimental, not a validated predictive model of real ecosystems.</p>
             </div>
             <section class="sy-about-controls" aria-labelledby="sy-about-controls-title">
               <h3 id="sy-about-controls-title">OBSERVER CONTROLS</h3>
@@ -667,15 +647,13 @@ class UIManager {
       overlay.class('cinematic-overlay');
       overlay.parent(document.body);
       
-      // close logic
       const close = () => {
           document.getElementById('about-overlay').classList.remove('visible');
           if (this.aboutWasRunning && simulation.isPaused) {
-              document.getElementById('btn-pause').click(); // pause click to resume and update ui
+              document.getElementById('btn-pause').click(); // same button to resume and update the icon
           }
       };
       
-      // close on background click
       overlay.mouseClicked((e) => {
           if (e.target.id === 'about-overlay') close();
       });
@@ -685,7 +663,6 @@ class UIManager {
           if (closeBtn) closeBtn.onclick = close;
       }, 100);
       
-      // ensure theme is applied immediately
       this.applyTheme();
   }
 
@@ -702,14 +679,12 @@ class UIManager {
   }
 
   updateThemeColors() {
-      // helper to populate color boxes
       const populateColors = (containerId, colors) => {
           const container = document.getElementById(containerId);
           if (!container) return;
           
-          container.innerHTML = ''; // clear existing
+          container.innerHTML = '';
           
-          // ensure colors is an array
           const colorList = Array.isArray(colors) ? colors : [colors];
           
           colorList.forEach(color => {
@@ -741,15 +716,13 @@ class UIManager {
     this.updateEcologyChart();
     if(simulation.state===2 && (!this.lastPaletteUpdate || performance.now()-this.lastPaletteUpdate>700)){this.lastPaletteUpdate=performance.now();this.updatePopulationColors();}
     
-    // only update contents if in sim or end state
     if (simulation.state === 1) return;
 
-    // format timer
     const m = Math.floor(timerValue / 60);
     const s = Math.floor(timerValue % 60);
     const timerStr = `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
 
-    // direct dom update for performance
+    // direct dom updates here for performance
     const pPrey = document.getElementById('stat-prey-count');
     const pPred = document.getElementById('stat-predator-count');
     const pTime = document.getElementById('stat-timer');
@@ -765,7 +738,6 @@ class UIManager {
     if (pGen) pGen.innerText = (window.simulation && window.simulation.maxGenerations) || 1;
     if (pMutation) pMutation.innerText = (Config.sim.mutationRate ?? 0.2).toFixed(2);
     
-    // update samples display
     if (window.simulation && window.simulation.userSamples) {
         if (pPreySamples) pPreySamples.innerText = window.simulation.userSamples.prey;
         if (pPredSamples) pPredSamples.innerText = window.simulation.userSamples.predator;
@@ -806,7 +778,6 @@ class UIManager {
   }
 
   updateVisibility(state) {
-    // 1 title 2 sim 3 end
     const isSimOrEnd = state === 2;
     if(this.touchBar)this.touchBar.elt.hidden=state!==2;
     if(this.globalBar)this.globalBar.hidden=state!==2;
@@ -823,7 +794,6 @@ class UIManager {
     if (this.guidanceDiv) this.guidanceDiv.style('display', isSimOrEnd ? 'block' : 'none');
     
     this.layoutMobile?.();
-    // hide overlay if state is sim
     if (state === 2) {
         const overlay = document.getElementById('cinematic-overlay');
         if (overlay) overlay.classList.remove('visible');
@@ -834,7 +804,6 @@ class UIManager {
     this.theme = this.theme === 'dark' ? 'light' : 'dark';
     Config.theme.current = this.theme;
     
-    // update icon
     const icon = document.querySelector('#btn-theme i');
     if (icon) {
         if (this.theme === 'dark') {
@@ -856,7 +825,6 @@ class UIManager {
     document.body.style.color = colors.text;
     if(this.settingsPanel){this.settingsPanel.elt.style.setProperty('--settings-bg',colors.background);this.settingsPanel.elt.style.setProperty('--settings-fg',colors.text);this.settingsPanel.elt.style.setProperty('--settings-muted',colors.ui);}
     
-    // update overlays cinematic and about
     const overlays = ['cinematic-overlay', 'about-overlay'];
     
     overlays.forEach(id => {
@@ -864,14 +832,12 @@ class UIManager {
         if (overlay) {
             overlay.style.background = colors.background;
             
-            // text color update
             const texts = overlay.querySelectorAll('h2, p, .academy-title, .academy-stat-value, button');
             texts.forEach(el => el.style.color = colors.text);
             
             const labels = overlay.querySelectorAll('.academy-stat-label');
             labels.forEach(el => el.style.color = colors.ui);
             
-            // icon buttons
             const btns = overlay.querySelectorAll('.icon-btn');
             btns.forEach(btn => {
                 btn.style.color = colors.text;

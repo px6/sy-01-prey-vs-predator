@@ -1,4 +1,3 @@
-// Lightweight uniform spatial index; rebuilt at each simulation tick.
 class SpatialGrid {
   constructor(cellSize = 100) { this.cellSize = cellSize; this.cells = new Map(); this.pool=[]; }
   key(x,y) { return x*67108864+y; }

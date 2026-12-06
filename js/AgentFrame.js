@@ -1,7 +1,6 @@
-// Packed render-state boundary. Biological objects remain authoritative for now.
-// Float32 rows are transferable to a future render worker or WebGL instance buffer.
+// packed data for rendering. biology still lives in the objects
 class AgentFrame {
-  static STRIDE=8; // x, y, rx, ry, red, green, blue, species
+  static STRIDE=8; // x, y, rx, ry, r, g, b, species
   constructor(capacity=256){this.capacity=capacity;this.count=0;this.data=new Float32Array(capacity*AgentFrame.STRIDE);this.ids=new Uint32Array(capacity);this.groups=new Map();this.pool=[];this.colors=new Map();}
   reserve(count){
     if(count<=this.capacity)return;

@@ -4,8 +4,8 @@ class Predator extends Agent {
     this.velocity = p5.Vector.random2D().mult(this.dna.speed);
     this.birthTime = simulation.timer; // birth time for lifespam
     this.lifespan = random(Config.sim.predator.lifespan.min, Config.sim.predator.lifespan.max)*this.dna.longevity;
-    this.lastMealTime = simulation.timer; // use timer (secs)
-    // Founder feeding reserves prevent a synchronized opening hunt.
+    this.lastMealTime = simulation.timer; // sim secs
+    // give founders some reserves so they dont all hunt at once
     if(!dna)this.energy=Math.max(this.energy,random(82,98));
     this.starvationTime = random(Config.sim.predator.starvationTime.min, Config.sim.predator.starvationTime.max);
     this.huntCount = 0;
@@ -29,10 +29,10 @@ class Predator extends Agent {
   update(preyArray, predators) {
     if(this.removed)return;
     const balance=simulation.ecology.balance||Ecology.pressure(preyArray.length,predators.length);
-    // Slower biological aging during conservation; never reset age or extend DNA lifespan.
+    // aging slows down during conservation. dont reset age or change dna
     this.agingDelay=(this.agingDelay||0)+(1-balance.aging)/60;
     LifeCycle.update(this);
-    // Retain a bounded portion of a previous meal rather than discarding all overflow.
+    // keep some of the excess meal as reserves
     if(this.mealReserve>0&&this.energy<95){const n=Math.min(this.mealReserve,95-this.energy,8/60);this.mealReserve-=n;this.energy+=n;}
     const before=this.energy,wasHunting=this.behavior==='Hunting';
     const age=simulation.timer-this.birthTime-(this.agingDelay||0);
@@ -49,7 +49,7 @@ class Predator extends Agent {
     const scores=this.motivations(true,false,balance);
     const desperate=this.energy<35;
     const wantsHunt=desperate||this.energy<balance.hunt;
-    // Local competition for the same prey is costly; avoid redundant attacks when fed.
+    // dont waste energy chasing the same prey if already fed
     const supportedJuvenile=this.ageFraction<.25&&this.energy>=25&&this.parentAgents.some(p=>!p.removed&&p.energy>58&&Math.hypot(p.position.x-this.position.x,p.position.y-this.position.y)<70&&!simulation.environment.blocked(this.position,p.position));
     const canHunt=wantsHunt&&!supportedJuvenile&&simulation.timer-this.lastMealTime>(desperate?1.2:balance.rest)&& (desperate||simulation.timer>=(this.huntRecoveryUntil||0));
     const allowed=['reproduction','rest','family','exploration','social'];if(canHunt)allowed.unshift('food');
@@ -134,7 +134,7 @@ class Predator extends Agent {
     this.behavior='Hunting';
     const dx=target.position.x-this.position.x,dy=target.position.y-this.position.y,d=Math.hypot(dx,dy);
     const reach=(this.size+target.size)/2+4;
-    // Prey updates first; test the relative swept distance during the current tick.
+    // prey moved first so check relative movement for this tick
     const rvx=target.velocity.x-this.velocity.x,rvy=target.velocity.y-this.velocity.y;
     const u=Math.max(0,Math.min(1,-(dx*rvx+dy*rvy)/(rvx*rvx+rvy*rvy||1)));
     const swept=Math.hypot(dx+rvx*u,dy+rvy*u);
@@ -149,7 +149,7 @@ class Predator extends Agent {
     const speed=this.speed*(burst?cfg.burstSpeedMultiplier:cfg.exhaustedSpeedMultiplier)*Math.max(this.energy<35?1:0,simulation.ecology.balance?.effort??1);
     if(burst)this.stamina=Math.max(0,this.stamina-cfg.stamina.drainRate/60*this.enduranceCost());
     else this.stamina=Math.min(cfg.stamina.max,this.stamina+.65/60);
-    // Predict a short interception instead of chasing the previous position.
+    // aim a little ahead instead of chasing its old position
     const lead=Math.min(8,d/Math.max(1,speed)*.65);
     let ox=0,oy=0;
     const partner=this.communityPeers.find(p=>this.hasBond(p)&&p.huntTarget===target&&Math.hypot(p.position.x-this.position.x,p.position.y-this.position.y)<85&&!simulation.environment.blocked(this.position,p.position));
@@ -192,7 +192,6 @@ class Predator extends Agent {
     this.lastMealTime = simulation.timer;
     this.recentPreyDeaths.push({t:simulation.timer,x:victim.position.x,y:victim.position.y});if(this.recentPreyDeaths.length>8)this.recentPreyDeaths.shift();
     this.rewardSkill('Hunter',.7);this.huntCount++;this.huntTarget=null;this.huntProgress=null;
-    // add to history
     this.huntHistory.push(simulation.timer);
     // keep only last 5 (eventho we filter by time anyway)
     if (this.huntHistory.length > 5) this.huntHistory.shift();
@@ -205,7 +204,6 @@ class Predator extends Agent {
       LifeCycle.release(this);this.removed=true;this.deathTime=simulation.timer;simulation.archiveGenealogy(this);
       predators.splice(index, 1);
       
-      // calculate total population for sound logic
       let totalPop = 0;
       if (window.simulation) {
           totalPop = window.simulation.prey.length + window.simulation.predators.length;
@@ -217,12 +215,10 @@ class Predator extends Agent {
   display() {
     noStroke();
 
-    // safety Check: Position and Size
     if (isNaN(this.position.x) || isNaN(this.position.y) || isNaN(this.size)) {
         return; 
     }
     
-    // robust Color Retrieval
     let theme, predColors;
     try {
         if (Config && Config.theme && Config.theme.current) {
@@ -235,13 +231,11 @@ class Predator extends Agent {
         predColors = ['#FF4444', '#D2691E', '#FFFFFF'];
     }
     
-    // determine color based on generation (evolution tiers)
     let colorHex;
     if (Array.isArray(predColors)) {
         let tier = 0;
-        if (this.generation >= 6) tier = 2; // advanced (adaptive)
-        else if (this.generation >= 3) tier = 1; // evolved
-        // else Tier 0 (base)
+        if (this.generation >= 6) tier = 2;
+        else if (this.generation >= 3) tier = 1;
         
         colorHex = predColors[Math.min(tier, predColors.length - 1)];
     } else {

@@ -1,4 +1,3 @@
-// Passive inspection coexists with observer interventions.
 class AgentInspector {
   constructor() {
     this.enabled=true; this.selected=null; this.hovered=null;
@@ -44,7 +43,7 @@ class AgentInspector {
       try{soundManager.playClick();}catch(e){console.warn(e);}
       if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
         this.clickPulse={agent:this.selected,start:performance.now(),duration:220};
-        // Use wall-clock time and request redraws even while physics is paused.
+        // use real time here so the inspector still works while paused
         const animate=()=>{
           this.pulseFrame=0;
           if(!this.active()||this.selected!==this.clickPulse?.agent||simulation.state!==2){this.clickPulse=null;return;}
@@ -175,8 +174,7 @@ class AgentInspector {
   renderProfile(a,alive){
     const mobile=mobileControls(),expanded=!!this.detailsOpen,p=this.profile(a,alive);
     const el=(tag,cls,value)=>{const n=document.createElement(tag);n.className=cls;if(value!==undefined)n.textContent=String(value);return n;};
-    // Keep controls and scroll container mounted while live metrics update.
-    // Rebuilding them every 150ms would interrupt touch clicks and scrolling.
+    // dont rebuild the controls every 150ms or touch/scroll gets messed up
     if(this.viewAgent!==a||this.viewMobile!==mobile||!this.profileNodes?.header?.isConnected){
       const header=el('div','sy-inspector-header');
       const close=el('button','sy-inspector-close','×');close.type='button';close.dataset.inspectorClose='';close.setAttribute('aria-label','Close agent details');

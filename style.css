@@ -3,29 +3,29 @@ html, body {
   padding: 0;
   border: 0;
   overflow: hidden;
-  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; /* bauhaus preference for helvetica */
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
   width: 100%;
   height: 100%;
-  background-color: #f0f0f0; /* slight off-white for canvas background fallback */
+  background-color: #f0f0f0;
 }
 
 canvas {
   display: block;
 }
 
-/* ui layer */
+
 #ui-layer {
   user-select: none;
   -webkit-user-select: none;
-  pointer-events: none; /* default pass-through */
+  pointer-events: none;
 }
 
-/* generic pointer events enabler */
+
 .pointer-events-auto {
   pointer-events: auto;
 }
 
-/* typography layout utilities */
+
 .text-uppercase { text-transform: uppercase; }
 .font-bold { font-weight: 700; }
 .flex-row { display: flex; flex-direction: row; align-items: center; }
@@ -33,53 +33,53 @@ canvas {
 .gap-sm { gap: 8px; }
 .gap-md { gap: 16px; }
 
-/* stats card minimalist plain card */
+
 .stats-card {
-  background: rgba(128, 128, 128, 0.05); /* very low opacity neutral */
+  background: rgba(128, 128, 128, 0.05);
   padding: 16px;
-  border-radius: 0; /* ensure sharp edges */
-  box-shadow: none; /* removed shadow for cleaner look */
+  border-radius: 0;
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   gap: 8px;
   min-width: 140px;
   backdrop-filter: blur(2px);
-  border: 1px solid rgba(128, 128, 128, 0.1); /* subtle border */
+  border: 1px solid rgba(128, 128, 128, 0.1);
 }
 
 .stat-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11px; /* slightly smaller text */
-  letter-spacing: 0.8px; /* more pronounced letter spacing */
-  color: inherit; /* inherit from parent set by js based on theme */
-  text-transform: uppercase; /* bauhaus typography */
+  font-size: 11px;
+  letter-spacing: 0.8px;
+  color: inherit;
+  text-transform: uppercase;
 }
 
 .stat-label {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-weight: bold; /* make labels bold */
+  font-weight: bold;
 }
 
 .status-dot {
-  width: 10px; /* slightly larger dot */
+  width: 10px;
   height: 10px;
-  border-radius: 0; /* square dots for bauhaus */
+  border-radius: 0;
   display: inline-block;
-  border: 1px solid currentColor; /* border matches text color */
+  border: 1px solid currentColor;
 }
 
-.dot-prey { background-color: #00c000; } /* dark green */
-.dot-predator { background-color: #FF0000; } /* red */
+.dot-prey { background-color: #00c000; }
+.dot-predator { background-color: #FF0000; }
 
-/* controls bottom center */
+
 .controls-container {
   display: flex;
-  gap: 16px; /* reduced gap since container is gone */
-  background: transparent; /* no container background */
+  gap: 16px;
+  background: transparent;
   padding: 0;
   border-radius: 0;
   box-shadow: none;
@@ -88,45 +88,45 @@ canvas {
 }
 
 .control-btn {
-  background: transparent; /* no solid background */
-  border: 1px solid currentColor; /* border matches text color */
+  background: transparent;
+  border: 1px solid currentColor;
   cursor: pointer;
-  color: inherit; /* inherit from body/theme */
+  color: inherit;
   transition: transform 0.2s, background 0.2s, color 0.2s;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 8px; /* smaller padding */
-  width: 36px; /* smaller width */
-  height: 36px; /* smaller height */
-  border-radius: 0; /* square buttons */
+  padding: 8px;
+  width: 36px;
+  height: 36px;
+  border-radius: 0;
 }
 
 .control-btn:hover {
-  background: rgba(128, 128, 128, 0.2); /* subtle hover */
+  background: rgba(128, 128, 128, 0.2);
   transform: translateY(-2px);
 }
 
 .control-btn i {
-  font-size: 18px; /* smaller icon */
+  font-size: 18px;
 }
 
-/* settings top right */
+
 .settings-trigger {
   cursor: pointer;
-  font-size: 18px; /* smaller icon */
+  font-size: 18px;
   color: inherit;
   background: transparent;
-  padding: 0; /* reset padding */
-  width: 36px; /* fixed width */
-  height: 36px; /* fixed height */
+  padding: 0;
+  width: 36px;
+  height: 36px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 0; /* sharp edges for bauhaus */
+  border-radius: 0;
   box-shadow: none;
   transition: background 0.2s;
-  border: 1px solid currentColor; /* add a border for definition */
+  border: 1px solid currentColor;
 }
 
 .settings-trigger:hover {
@@ -134,21 +134,21 @@ canvas {
 }
 
 .settings-panel {
-  display: none; /* hidden by default */
+  display: none;
   position: absolute;
   top: 70px;
   right: 24px;
   width: 280px;
   background: #fff;
   padding: 24px;
-  border-radius: 0; /* sharp edges */
+  border-radius: 0;
   box-shadow: 0 20px 50px rgba(0,0,0,0.2);
   z-index: 1000;
   border: 1px solid #eee;
-  border-top: 4px solid #FF0000; /* red accent */
+  border-top: 4px solid #FF0000;
 }
 
-/* dropdown triangle */
+
 .settings-panel::before {
   content: '';
   position: absolute;
@@ -211,7 +211,7 @@ canvas {
   height: 16px;
   background: currentColor;
   cursor: pointer;
-  border-radius: 0; /* square thumb for bauhaus */
+  border-radius: 0;
 }
 
 .setting-slider::-moz-range-thumb {
@@ -219,7 +219,7 @@ canvas {
   height: 16px;
   background: currentColor;
   cursor: pointer;
-  border-radius: 0; /* square thumb for bauhaus */
+  border-radius: 0;
   border: none;
 }
 
@@ -238,7 +238,7 @@ canvas {
   background: #ccc;
 }
 
-/* footer pax red */
+
 .footer-link {
   text-decoration: none;
   color: #6e6e6e;
@@ -254,7 +254,7 @@ canvas {
 }
 
 .footer-link:hover {
-  border-bottom: 2px solid #FF0000; /* red underline on hover */
+  border-bottom: 2px solid #FF0000;
 }
 
 .footer-arrow {
@@ -263,10 +263,10 @@ canvas {
 }
 
 .footer-link:hover .footer-arrow {
-  transform: translate(2px, -2px); /* diagonal movement */
+  transform: translate(2px, -2px);
 }
 
-/* cinematic overlay and about overlay */
+
 .cinematic-overlay {
   display: none;
   position: absolute;
@@ -274,14 +274,14 @@ canvas {
   left: 0;
   width: 100%;
   height: 100%;
-  background: #f0f0f0; /* opaque background */
+  background: #f0f0f0;
   z-index: 2000;
   flex-direction: column;
   justify-content: center;
   align-items: center;
   opacity: 0;
   transition: opacity 0.5s ease-in-out;
-  pointer-events: auto; /* enable clicks */
+  pointer-events: auto;
 }
 
 .cinematic-overlay.visible {
@@ -331,28 +331,28 @@ canvas {
 }
 
 .academy-title {
-  font-size: 56px; /* larger title */
-  font-weight: 900; /* bolder */
-  letter-spacing: 4px; /* more pronounced spacing */
+  font-size: 56px;
+  font-weight: 900;
+  letter-spacing: 4px;
   margin-bottom: 24px;
   color: #111;
-  text-transform: uppercase; /* all caps for bauhaus */
+  text-transform: uppercase;
 }
 
 .academy-stat-label {
-  font-size: 14px; /* slightly larger */
+  font-size: 14px;
   text-transform: uppercase;
-  letter-spacing: 2px; /* more pronounced spacing */
+  letter-spacing: 2px;
   color: #666;
-  font-weight: bold; /* bold for emphasis */
+  font-weight: bold;
 }
 
 .academy-stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 60px; /* increased gap */
+  gap: 60px;
   text-align: center;
-  margin-top: 60px; /* increased margin */
+  margin-top: 60px;
 }
 
 .academy-stat-value {
@@ -367,7 +367,7 @@ canvas {
     align-items: center;
 }
 
-/* blink animation */
+
 .blink-text {
   animation: blinker 2s linear infinite;
 }
@@ -376,31 +376,31 @@ canvas {
   50% { opacity: 0; }
 }
 
-/* mobile responsiveness */
+
 @media (max-width: 768px) {
-  /* cinematic end screen */
+
   .academy-title {
-    font-size: 32px; /* smaller title */
+    font-size: 32px;
     letter-spacing: 2px;
     margin-bottom: 16px;
     text-align: center;
   }
 
   .academy-stats {
-    grid-template-columns: 1fr; /* stack vertically */
+    grid-template-columns: 1fr;
     gap: 32px;
     margin-top: 32px;
   }
 
   .academy-stat-value {
-    font-size: 32px; /* smaller values */
+    font-size: 32px;
   }
 
   .academy-stat-label {
     font-size: 12px;
   }
 
-  /* about modal */
+
   .about-content {
     padding: 24px;
     max-width: 90%;
@@ -409,13 +409,13 @@ canvas {
   .about-header h2 {
     font-size: 20px;
   }
-  
-  /* controls */
+
+
   .controls-container {
-      bottom: 80px; /* move up slightly to avoid overlap with bottom bar if any */
+      bottom: 80px;
   }
 }
-/* Shared HUD / onboarding guidance */
+
 .sy-control-guide { font-size:10px; font-weight:700; letter-spacing:1px; color:#666; display:flex; flex-direction:column; align-items:flex-start; gap:8px; line-height:1.45; }
 #sy-onboarding { position:fixed; inset:0; z-index:1000; display:flex; align-items:center; justify-content:center; background:#f3f3f3; color:#6c6c6c; padding:24px; box-sizing:border-box; overflow:auto; }
 #sy-onboarding .intro-wrap { width:100%; max-width:420px; margin:auto; line-height:1.55; font-size:13px; transition:opacity 420ms ease, transform 420ms ease, filter 420ms ease; }
@@ -434,7 +434,7 @@ canvas {
 @media (prefers-reduced-motion:reduce) {#sy-onboarding .intro-wrap,#sy-begin-fade {transition:none;}}
 .sy-control-guide kbd {font:inherit;border:1px solid currentColor;border-radius:2px;padding:0 4px;line-height:1;}
 .sy-control-guide i {vertical-align:middle;}
-/* Minimal ecological event notifications */
+
 .sy-toast{position:absolute;top:24px;left:50%;transform:translate(-50%,-6px);display:flex;align-items:center;gap:11px;width:max-content;max-width:calc(100vw - 48px);box-sizing:border-box;padding:10px 15px 10px 12px;border:1px solid color-mix(in srgb,var(--toast-accent,#777) 25%,transparent);border-left:2px solid var(--toast-accent,#777);background:var(--toast-bg,rgba(242,242,242,.88));color:var(--toast-text,#222);backdrop-filter:blur(8px);pointer-events:none;opacity:0;transition:opacity .2s ease,transform .2s ease;z-index:85;}
 .sy-toast.visible{opacity:1;transform:translate(-50%,0);}
 .sy-toast>i{font-size:21px;color:var(--toast-accent,#777);flex-shrink:0;}
@@ -443,7 +443,7 @@ canvas {
 .sy-toast-sub{font-size:9px;letter-spacing:.8px;opacity:.65;line-height:1.3;}
 @media(max-width:768px){.sy-toast{top:12px;max-width:calc(100vw - 32px);}}
 @media(prefers-reduced-motion:reduce){.sy-toast{transition:none;}}
-/* Compact live parameter controls */
+
 .settings-panel{box-sizing:border-box;max-width:calc(100vw - 48px);max-height:calc(100dvh - 94px);overflow-y:auto;padding:16px 18px;scrollbar-width:thin;}
 .settings-panel .setting-group{margin-bottom:13px;}
 .settings-panel .setting-header{margin-bottom:12px;}
@@ -456,7 +456,7 @@ canvas {
 .settings-panel::before{display:none;}
 .settings-panel .setting-header{color:inherit;border-bottom:1px solid #8885;}
 .settings-panel .setting-label{color:var(--settings-muted,#666);}
-/* Scientific report / viewport-fitted square poster */
+
 #cinematic-overlay{position:fixed;inset:0;width:100%;height:100dvh;overflow:hidden;box-sizing:border-box;justify-content:center;padding:12px 16px;overscroll-behavior:contain}
 .sy-report-shell{width:min(100%,980px);height:100%;min-height:0;margin:0 auto;display:grid;grid-template-rows:minmax(0,1fr) auto auto auto;gap:7px;align-items:center;justify-items:center}
 #sy-report-image{display:block;width:auto;height:auto;max-width:100%;max-height:100%;aspect-ratio:1;object-fit:contain;min-width:0;min-height:0}
@@ -468,7 +468,7 @@ canvas {
 .sy-report-links{display:flex;gap:20px;justify-content:center;font-size:11px;letter-spacing:1px}
 .sy-report-links a{color:inherit;text-decoration:none}
 @media(max-width:600px){#cinematic-overlay{padding:8px 6px}.sy-report-shell{gap:5px}.sy-report-actions button{font-size:10px;padding:8px 7px}}
-/* Touch-first observer controls */
+
 #sy-world{touch-action:none}
 .sy-touch-bar,.sy-touch-about,.sy-touch-guide{display:none}
 .sy-touch-bar[hidden]{display:none!important}
@@ -513,7 +513,7 @@ canvas {
   .sy-report-actions{grid-column:2;align-self:end}
   #report-status,.sy-report-links{grid-column:2}
 }
-/* Compact mobile HUD */
+
 .sy-touch-url,.sy-stats-expand{display:none}
 .sy-touch-url[hidden]{display:none!important}
 @media (any-pointer:coarse),(max-width:700px){
@@ -536,7 +536,7 @@ canvas {
  .sy-inspector-more{display:block;width:100%;min-height:30px;margin-top:8px;border:0;border-top:1px solid #8884;color:inherit;background:transparent;font:700 10px Arial,sans-serif;letter-spacing:.6px;text-align:left}
 }
 @media (max-width:350px){.sy-touch-bar button{flex-wrap:wrap}.sy-touch-bar button small{flex-basis:100%}}
-/* Phone report: portrait artwork and adjacent actions instead of a centered square. */
+
 #cinematic-overlay.report-portrait{overflow-y:auto;overflow-x:hidden;justify-content:flex-start;padding:calc(6px + env(safe-area-inset-top)) 8px calc(10px + env(safe-area-inset-bottom));touch-action:pan-y}
 .report-portrait .sy-report-shell{width:min(100%,520px);height:auto;min-height:0;display:flex;flex-direction:column;gap:8px;margin:auto;flex-shrink:0;align-items:center}
 .report-portrait #sy-report-image{width:100%;height:auto;max-height:none;aspect-ratio:9/16}
@@ -547,7 +547,7 @@ canvas {
 .sy-stats-details{display:flex;flex-direction:column;gap:inherit;min-width:0}
 @media (any-pointer:coarse),(max-width:700px){#sy-stats-card{pointer-events:auto;z-index:111}#sy-stats-card .sy-stats-expand{pointer-events:auto;touch-action:manipulation;min-height:36px;width:100%;position:relative;flex-shrink:0}#sy-stats-card.expanded{width:min(190px,calc(100vw - 120px));max-height:calc(100dvh - 190px);overflow-y:auto;touch-action:pan-y}}
 .sy-touch-bar #touch-remove span{white-space:normal;line-height:1.15;text-align:center;max-width:90px}.sy-touch-bar #touch-remove i{flex-shrink:0}
-/* Structured live agent inspector */
+
 .sy-inspector{box-sizing:border-box;width:min(340px,calc(100vw - 24px));min-width:0;max-height:calc(100dvh - 100px);padding:14px 16px;border:1px solid #8886;border-radius:3px;font:13px/1.45 Arial,sans-serif;letter-spacing:.1px;scrollbar-width:thin;scrollbar-color:#8885 transparent;overscroll-behavior:contain}
 .sy-inspector::-webkit-scrollbar{width:5px;height:5px}
 .sy-inspector::-webkit-scrollbar-track{background:transparent}
@@ -587,31 +587,31 @@ canvas {
  .sy-touch-bar #touch-remove i{font-size:12px}
  .sy-touch-bar::before{font-size:10px;letter-spacing:.3px}
 }
-/* Keep agent inspector above the population HUD and inside the free map area. */
+
 @media (any-pointer:coarse),(max-width:700px){
  .sy-inspector:not(.sy-inspector-tight){max-height:min(42dvh,var(--inspector-available,42dvh),calc(100dvh - 175px - env(safe-area-inset-bottom)))}
  .sy-inspector.expanded:not(.sy-inspector-tight){max-height:min(58dvh,var(--inspector-available,58dvh),calc(100dvh - 175px - env(safe-area-inset-bottom)))}
  .sy-inspector.sy-inspector-tight{max-height:min(58dvh,calc(100dvh - 175px - env(safe-area-inset-bottom)))}
 }
-/* Native range controls need an explicit theme-aware foreground. */
+
 .settings-panel .setting-slider{color:var(--settings-fg,#121212);accent-color:var(--settings-fg,#121212)}
 .settings-panel .setting-slider:not(:disabled)::-webkit-slider-thumb{background:var(--settings-fg,#121212);border:1px solid var(--settings-bg,#f0f0f0)}
 .settings-panel .setting-slider:not(:disabled)::-moz-range-thumb{background:var(--settings-fg,#121212);border:1px solid var(--settings-bg,#f0f0f0)}
 .settings-panel .setting-slider:focus-visible{outline:1px solid var(--settings-fg,#121212);outline-offset:5px}
 .sy-inspector-anchored{bottom:auto!important;max-width:calc(100vw - 20px)}
-/* Compact genealogy navigation, using existing inspector theme. */
+
 .sy-family-nav{display:flex;align-items:center;justify-content:space-between;gap:8px}.sy-family-nav .sy-inspector-more{width:auto}.sy-family-nav .sy-inspector-close{position:static}.sy-family-tree{display:flex;flex-direction:column;gap:6px;margin-top:8px}.sy-family-row{display:flex;flex-wrap:wrap;gap:5px}.sy-family-node{border:1px solid currentColor;background:transparent;color:inherit;border-radius:4px;padding:6px 8px;min-width:80px;text-align:left;cursor:pointer;font:inherit;display:flex;flex-direction:column;gap:3px;flex:1}.sy-family-node strong{font-size:11px}.sy-family-node span{font-size:9px;opacity:.7}.sy-family-node.current{cursor:default;border-width:2px;opacity:1}.sy-family-connector{text-align:center;opacity:.5}.sy-family-section{padding:4px 0}.sy-family-section .sy-inspector-section-title{margin-bottom:5px}
 .sy-research-overlay{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:#0005;padding:16px;pointer-events:auto}.sy-research-overlay section{width:min(100%,350px);max-height:90dvh;overflow:auto;box-sizing:border-box;padding:20px;background:var(--research-bg);color:var(--research-fg);border:1px solid #8886;border-radius:4px;font-size:12px}.sy-research-overlay h2{font-size:16px;margin:0 0 10px}.sy-research-overlay form{display:grid;gap:8px}.sy-research-overlay label{display:flex;align-items:center;justify-content:space-between;gap:8px}.sy-research-overlay input{width:125px;padding:8px;background:transparent;color:inherit;border:1px solid #8888;font:inherit}.sy-research-overlay button{width:100%;margin-top:7px;padding:10px;border:1px solid #8888;background:transparent;color:inherit;font:inherit;cursor:pointer}.sy-research-overlay small{opacity:.7;line-height:1.5}
-/* Settings actions have distinct roles and deliberate spacing. */
+
 .settings-panel .setting-research-header{margin-top:18px;margin-bottom:8px}.settings-panel .setting-action{display:flex;align-items:center;gap:8px;width:100%;padding:10px 8px;border:1px solid #8886;border-radius:2px;background:transparent;color:inherit;font:inherit;font-size:10px;letter-spacing:.5px;text-align:left;cursor:pointer}.setting-action span{flex:1}.setting-action:hover{background:#8882}.settings-panel .setting-reset{margin-top:14px;padding:12px 0 2px;min-height:32px}.sy-research-exports{margin-top:16px;padding-top:10px;border-top:1px solid #8885}.sy-research-exports h3{margin:0 0 4px;font-size:10px;letter-spacing:1px}.sy-research-overlay [data-close]{margin-top:15px;opacity:.8}.sy-research-overlay [data-error]{min-height:14px}
-/* Stationary observer panel: never follows a moving organism. */
+
 .sy-inspector{top:auto!important;left:auto!important;right:var(--dock-right,24px)!important;bottom:var(--dock-bottom,120px)!important;transform:none!important;width:var(--dock-width,520px)!important;max-height:var(--dock-height,60dvh)!important;box-shadow:0 6px 24px #0001;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .sy-inspector.expanded,.sy-inspector.expanded:not(.sy-inspector-tight){max-height:var(--dock-height,60dvh)!important}
 .sy-inspector:not(.sy-inspector-docked-mobile) .sy-inspector-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px;align-items:start}
 .sy-inspector-details>.sy-inspector-more{grid-column:1/-1}
 .sy-inspector.sy-inspector-docked-mobile{width:var(--dock-width,calc(100vw - 24px))!important;max-height:var(--dock-height,45dvh)!important}
 .settings-panel.active{z-index:130}
-/* Population index: desktop expanded by default, compact available everywhere. */
+
 #sy-stats-card .sy-stats-details[data-open=false]{display:none}
 #sy-stats-card .sy-stats-details[data-open=true]{display:flex}
 #sy-stats-card .sy-stats-expand{display:block;width:100%;border:0;border-top:1px solid #8884;background:transparent;color:inherit;text-align:left;font:700 9px Arial,sans-serif;letter-spacing:.6px;padding:7px 0 0;min-height:25px;cursor:pointer;flex-shrink:0;touch-action:manipulation}
@@ -621,7 +621,7 @@ canvas {
 #sy-stats-card #ecology-food-chart{display:block;height:30px;max-width:100%}
 @media (hover:hover) and (pointer:fine) and (min-width:701px){#sy-stats-card{max-height:calc(100dvh - 110px);overflow-y:auto;scrollbar-width:thin}#sy-stats-card:not(.expanded){min-width:160px}}
 @media (any-pointer:coarse),(max-width:700px){#sy-stats-card .sy-stats-expand{min-height:36px}#sy-stats-card #ecology-food-chart{height:25px}}
-/* Quiet but unmistakably interactive disclosure controls. */
+
 #sy-stats-card .sy-stats-expand,.sy-inspector .sy-inspector-more{border:1px solid #8886;border-radius:3px;padding:8px 10px;margin-top:8px;background:#8880;color:inherit;cursor:pointer;transition:background .15s,border-color .15s,opacity .15s;text-align:left;min-height:32px;box-sizing:border-box}
 #sy-stats-card .sy-stats-expand[aria-expanded=true],.sy-inspector .sy-inspector-more[aria-expanded=true]{background:#8881;border-color:#8888}
 @media (hover:hover) and (pointer:fine){#sy-stats-card .sy-stats-expand:hover,.sy-inspector .sy-inspector-more:hover{background:#8882;border-color:currentColor;opacity:1}.sy-overlay-select:hover{border-color:currentColor}}
@@ -629,7 +629,7 @@ canvas {
 #sy-stats-card .sy-stats-expand:active,.sy-inspector .sy-inspector-more:active{background:#8883}
 .sy-overlay-label{display:block;font-size:11px;margin:6px 0}.sy-overlay-select{width:100%;padding:8px;border:1px solid #8886;border-radius:3px;background:var(--settings-bg,#f0f0f0);color:var(--settings-fg,#121212);font:inherit;cursor:pointer}.sy-overlay-help{font-size:10px;opacity:.7;line-height:1.45;margin:6px 0 10px}
 @media (any-pointer:coarse),(max-width:700px){#sy-stats-card .sy-stats-expand,.sy-inspector .sy-inspector-more,.sy-overlay-select{min-height:40px}}
-/* Map modes: compact strategy-style observer tools, separate from inspector. */
+
 .sy-mapmode-dock{position:fixed;right:24px;bottom:110px;display:flex;gap:4px;padding:4px;border:1px solid #8885;border-radius:3px;background:var(--touch-bg,#f0f0f0);color:inherit;z-index:124;pointer-events:auto;box-shadow:0 3px 12px #0001}
 .sy-mapmode-dock[hidden],.sy-mapmode-tip[hidden]{display:none!important}
 .sy-mapmode-btn{display:grid;place-items:center;width:34px;height:34px;padding:0;border:1px solid transparent;border-radius:2px;background:transparent;color:inherit;font-size:17px;cursor:pointer;transition:background .15s,border-color .15s;touch-action:manipulation}
@@ -642,7 +642,7 @@ canvas {
 .sy-family-nav{margin-bottom:14px}.sy-family-nav .sy-inspector-more{margin-top:0}.sy-family-nav+.sy-inspector-name{margin-bottom:12px}
 @media (any-pointer:coarse),(max-width:700px){.sy-mapmode-dock{right:12px;bottom:160px}.sy-mapmode-btn{width:39px;height:39px}#sy-stats-card .sy-stats-expand{width:36px;height:36px;min-height:36px}}
 .control-btn.inspection-off{position:relative}.control-btn.inspection-off::after{content:'OFF';position:absolute;bottom:-12px;left:0;right:0;font:700 8px Arial,sans-serif;letter-spacing:.5px;text-align:center;pointer-events:none}
-/* Map tools follow the population index; disclosure is a bare chevron. */
+
 #sy-stats-card .sy-stats-expand,#sy-stats-card .sy-stats-expand[aria-expanded=true],#sy-stats-card .sy-stats-expand:hover,#sy-stats-card .sy-stats-expand:active{border:0;background:transparent;box-shadow:none;border-radius:0;color:inherit}
 #sy-stats-card .sy-stats-expand{font-size:16px;opacity:.65}#sy-stats-card .sy-stats-expand:hover{opacity:1;cursor:pointer}
 .sy-mapmode-dock{right:auto;bottom:auto;top:0;left:24px;box-sizing:border-box;justify-content:space-between;gap:2px;box-shadow:none}
@@ -650,11 +650,11 @@ canvas {
 .sy-mapmode-tip{top:calc(100% + 6px);bottom:auto;left:0;right:auto}
 @media (hover:hover) and (pointer:fine) and (min-width:701px){#sy-stats-card{max-height:calc(100dvh - 156px)}}
 @media (any-pointer:coarse),(max-width:700px){.sy-mapmode-dock{right:auto;bottom:auto;left:8px}.sy-mapmode-btn{width:auto;height:34px;font-size:15px}#sy-stats-card.expanded{max-height:calc(100dvh - 238px)}}
-/* Strategy workstation: global metrics, observer tray and independent ecology module. */
+
 .sy-global-bar{position:absolute;inset:0 0 auto;min-height:44px;display:flex;align-items:center;gap:18px;padding:4px 20px;box-sizing:border-box;background:var(--touch-bg,#f0f0f0);border-bottom:1px solid #8885;pointer-events:auto;z-index:118;font:11px Arial,sans-serif}.sy-global-bar[hidden],.sy-intervention-tray[hidden]{display:none!important}.sy-global-brand{letter-spacing:1.6px;font-size:13px}.sy-global-metrics,.sy-global-controls,.sy-global-metrics>span{display:flex;align-items:center;gap:7px}.sy-global-metrics{gap:18px}.sy-global-time{margin-left:auto;font-variant-numeric:tabular-nums}.sy-global-controls{gap:5px}.sy-global-controls .controls-container,.sy-global-controls .settings-trigger{position:static!important;transform:none!important;inset:auto!important;margin:0!important}.sy-global-controls .controls-container{gap:5px}.sy-global-controls .control-btn,.sy-global-controls .settings-trigger{width:30px!important;height:30px!important;font-size:15px}.sy-global-controls .sy-touch-about{display:none!important}.sy-global-controls .inspection-off::after{bottom:0;font-size:6px}.sy-intervention-tray{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);width:min(420px,calc(100vw - 24px));padding:8px;box-sizing:border-box;background:var(--touch-bg,#f0f0f0);border:1px solid #8886;border-radius:3px;z-index:115;display:flex;flex-direction:column;gap:6px;pointer-events:auto}.sy-intervention-options,.sy-intervention-placement,.sy-intervention-quantity,.sy-intervention-actions{display:flex;gap:4px;align-items:stretch}.sy-intervention-options{justify-content:space-between}.sy-intervention-tray button{border:1px solid #8885;border-radius:2px;background:transparent;color:inherit;padding:5px 8px;cursor:pointer;font:700 10px Arial,sans-serif;touch-action:manipulation}.sy-intervention-tray button[aria-pressed=true]{border-color:currentColor;background:#8882}.sy-intervention-tray button:disabled{opacity:.35;cursor:default}.sy-intervention-actions button{flex:1;min-width:0;min-height:40px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}.sy-intervention-actions small{font-size:9px;font-weight:400;opacity:.7}.sy-action-title{display:flex;align-items:center;gap:5px}.sy-intervention-status{font:9px Arial,sans-serif;text-align:center;letter-spacing:.3px}.sy-intervention-status:empty{display:none}.placement-armed{cursor:crosshair!important}.sy-desktop-footer{right:auto!important;left:24px!important;align-items:flex-start!important}#sy-stats-card{top:60px!important}#sy-stats-card .sy-stats-expand{align-self:center;width:100%;height:17px;min-height:17px;margin:0;padding:0;line-height:1}.settings-panel{top:50px!important}.sy-touch-url{display:none!important}.sy-observer-guide{font-size:12px;line-height:1.5}.sy-global-bar .touch-dot,.sy-intervention-tray .touch-dot{display:inline-block;width:7px;height:7px;border-radius:50%;flex:none}.touch-dot.prey{background:#398caa}.touch-dot.predator{background:#963b29}@media(hover:hover) and (pointer:fine){.sy-intervention-tray button:not(:disabled):hover{background:#8882;border-color:currentColor}}@media(any-pointer:coarse),(max-width:700px){.sy-global-bar{padding:5px 8px;gap:8px;flex-wrap:wrap;min-height:72px}.sy-global-metrics{gap:8px}.sy-global-food{display:none}.sy-global-controls{width:100%;justify-content:flex-end}.sy-global-controls .control-btn,.sy-global-controls .settings-trigger{width:36px!important;height:36px!important}.sy-global-controls .sy-touch-about{display:flex!important}#sy-stats-card{top:calc(94px + env(safe-area-inset-top))!important}#sy-stats-card .sy-stats-expand{height:25px;min-height:25px}.settings-panel{top:90px!important}.sy-intervention-tray{bottom:calc(12px + env(safe-area-inset-bottom))}.sy-intervention-tray button{min-height:32px}.sy-intervention-actions button{min-height:44px}.sy-global-bar{padding-top:calc(5px + env(safe-area-inset-top))}#sy-stats-card.expanded{max-height:calc(100dvh - 300px)}}
-/* Inspection preference uses the same understated settings action treatment. */
+
 .sy-inspection-setting .sy-inspection-state{flex:0 0 auto;font-size:10px;font-weight:600;opacity:.65}.sy-inspection-setting[aria-pressed=false] .sy-inspection-state{opacity:.5}.sy-inspection-setting[aria-pressed=true]{box-shadow:none;outline:none}.sy-inspection-setting:focus-visible{outline:1px solid currentColor;outline-offset:2px}
-/* About: readable reference, consistent with the workstation's monochrome tools. */
+
 #about-overlay{position:fixed;inset:0;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;justify-content:flex-start;overscroll-behavior:contain;padding:32px 24px}
 #about-overlay .about-content{width:min(100%,760px);max-width:760px;box-sizing:border-box;padding:12px 0;margin:auto;text-align:left;flex-shrink:0}
 #about-overlay .about-header{margin-bottom:24px;padding-bottom:14px;border-bottom:1px solid currentColor;gap:12px}
@@ -664,17 +664,17 @@ canvas {
 .sy-about-controls{margin-top:42px;padding-top:18px;border-top:1px solid #8885}.sy-about-controls h3{margin:0;font-size:12px;font-weight:800;letter-spacing:1.5px}.sy-about-section-note{font-size:12px;margin:6px 0 19px;opacity:.65;line-height:1.5}
 .sy-about-control-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px;row-gap:0}.sy-about-control{display:flex;align-items:flex-start;gap:12px;padding:13px 0;border-top:1px solid #8883;min-width:0}.sy-about-control-icon{display:grid;place-items:center;flex:0 0 34px;height:34px;border:1px solid #8886;border-radius:3px;font-size:18px}.sy-about-control h4{font-size:12px;line-height:1.4;margin:0 0 4px;font-weight:700}.sy-about-control p{font-size:12px;line-height:1.5;opacity:.74;margin:0}.sy-about-credit{margin-top:28px;padding-top:14px;border-top:1px solid #8885;font-size:10px;letter-spacing:.8px;opacity:.68}.sy-about-credit a{color:inherit;text-decoration:none}.sy-about-credit a:hover{text-decoration:underline}
 @media(max-width:600px){#about-overlay{padding:calc(18px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom))}#about-overlay .about-content{padding:0;margin:0 auto}#about-overlay .about-header h2{font-size:20px}.sy-about-control-grid{grid-template-columns:minmax(0,1fr)}.sy-about-controls{margin-top:32px}.sy-about-control{padding:12px 0}.sy-about-control p{font-size:13px}}
-/* Living organism portrait: faithful map pigment, magnified body and quiet idle motion. */
+
 .sy-inspector-identity{display:flex;align-items:center;gap:12px;min-height:74px;padding-right:37px}.sy-inspector-identity-text{flex:1;min-width:0}.sy-inspector-identity .sy-inspector-name,.sy-inspector-identity .sy-inspector-meta{padding-right:0}.sy-agent-portrait{position:relative;display:grid;place-items:center;flex:0 0 74px;height:74px;overflow:hidden;border:1px solid #8884;border-radius:3px;box-sizing:border-box;background:#8881}.sy-agent-portrait::before{content:'';position:absolute;inset:10px;border:1px dashed #8883;border-radius:50%;pointer-events:none}.sy-agent-portrait-orb{border-radius:50%;will-change:transform;animation:sy-portrait-idle 4.8s ease-in-out infinite;transform-origin:center}.sy-agent-portrait[data-alive=false] .sy-agent-portrait-orb{animation:none;opacity:.35}.sy-agent-portrait[data-alive=false]::before{opacity:.35}@keyframes sy-portrait-idle{0%,100%{transform:translate(-3px,1px) scale(1.02,.98)}25%{transform:translate(1px,-3px) scale(.98,1.02)}50%{transform:translate(3px,0) scale(1.025,.98)}75%{transform:translate(-1px,3px) scale(.98,1.02)}}@media(prefers-reduced-motion:reduce){.sy-agent-portrait-orb{animation:none;will-change:auto}}@media(any-pointer:coarse),(max-width:700px){.sy-inspector-identity{gap:9px;min-height:60px;padding-right:30px}.sy-agent-portrait{flex-basis:60px;height:60px}.sy-agent-portrait-orb{max-width:44px;max-height:44px}}
-/* Concise, wider opening screen; the detailed control reference lives in About. */
+
 #sy-onboarding .intro-wrap{max-width:640px;line-height:1.6;font-size:15px}#sy-onboarding .intro-eyebrow{font-size:10px;letter-spacing:1.7px}#sy-onboarding h1{font-size:44px;line-height:1.1;margin:14px 0 7px;letter-spacing:-1.2px}#sy-onboarding .intro-sub{font-size:12px;letter-spacing:1px}#sy-onboarding .intro-first{margin:28px 0 12px;color:#292929;font-weight:500;line-height:1.65}#sy-onboarding .intro-description{margin:0 0 24px;line-height:1.65}#sy-onboarding .intro-note{border-top:1px solid #8884;padding-top:16px;margin:0;font-size:11px;line-height:1.6;opacity:.8}#sy-onboarding .intro-begin{margin-top:24px;padding:14px 18px;font-size:12px;font-weight:600;transition:background .15s,color .15s}#sy-onboarding .intro-begin:not(:disabled):hover{background:#161616;color:#f3f3f3}#sy-onboarding .intro-begin:focus-visible{outline:2px solid #555;outline-offset:3px}@media(max-width:600px){#sy-onboarding{padding:24px}#sy-onboarding .intro-wrap{font-size:14px}#sy-onboarding h1{font-size:38px}#sy-onboarding .intro-first{margin-top:22px}}
-/* Inverted notifications sit below the measured workstation bar, outside the UI stacking context. */
+
 .sy-toast{position:fixed;top:var(--toast-top,58px)!important;z-index:1800!important;max-width:min(360px,calc(100vw - 24px));border-radius:3px;border:0;border-left:2px solid var(--toast-accent);background:var(--toast-bg);color:var(--toast-text);box-shadow:0 4px 16px #0002;backdrop-filter:none}.sy-toast-sub{opacity:.8}.sy-mobile-analytics,.sy-mobile-map-title{display:none!important}
 @media(any-pointer:coarse),(max-width:700px){
 .sy-global-bar{gap:5px 8px;min-height:0;padding:calc(6px + env(safe-area-inset-top)) 10px 6px;display:grid;grid-template-columns:auto 1fr auto;font-size:11px}.sy-global-brand{font-size:12px}.sy-global-metrics{gap:8px;min-width:0;white-space:nowrap}.sy-global-time{margin-left:0}.sy-global-food{display:none!important}.sy-global-controls{grid-column:1/-1;width:100%;display:flex;justify-content:space-between;gap:4px}.sy-global-controls .controls-container{display:flex;gap:4px;flex:1;justify-content:center}.sy-global-controls .control-btn,.sy-global-controls .settings-trigger{width:34px!important;height:34px!important;border-color:#8885;font-size:16px}.sy-global-controls .sy-mobile-analytics{display:grid!important;place-items:center}.sy-mobile-analytics[aria-expanded=true]{background:#8882;border-color:currentColor!important}
 #sy-stats-card.sy-mobile-drawer{display:none!important;position:fixed!important;top:calc(var(--global-bar-bottom,76px) + 8px)!important;left:10px!important;right:10px!important;width:auto!important;max-width:460px;max-height:calc(var(--intervention-top,80dvh) - var(--global-bar-bottom,76px) - 20px)!important;overflow-y:auto;box-sizing:border-box;z-index:123;background:var(--touch-bg);padding:14px;gap:5px}#sy-stats-card.sy-mobile-drawer.sy-analytics-open{display:flex!important}#sy-stats-card.sy-mobile-drawer .sy-stats-details{display:flex!important}#sy-stats-card.sy-mobile-drawer .sy-stats-expand{display:none!important}#sy-stats-card.sy-mobile-drawer .sy-mobile-map-title{display:block!important;font-size:10px;letter-spacing:1px;font-weight:700;border-top:1px solid #8884;padding-top:12px;margin-top:8px}#sy-stats-card.sy-mobile-drawer .sy-mapmode-dock{position:relative;inset:auto!important;width:100%!important;flex-shrink:0;margin:3px 0 0;flex-wrap:wrap}#sy-stats-card.sy-mobile-drawer .sy-mapmode-tip{position:static;width:100%;flex-basis:100%;box-shadow:none;border:0;padding:7px;box-sizing:border-box}#sy-stats-card.sy-mobile-drawer #ecology-chart,#sy-stats-card.sy-mobile-drawer #ecology-food-chart{width:100%;height:auto;max-height:65px}.settings-panel{top:calc(var(--global-bar-bottom,76px) + 8px)!important;max-height:calc(100dvh - var(--global-bar-bottom,76px) - 20px)!important;overflow-y:auto}.sy-inspector.sy-inspector-docked-mobile{border-radius:8px 8px 3px 3px;box-shadow:0 -4px 20px #0001}.sy-intervention-tray{width:calc(100vw - 20px);padding:7px;gap:5px}.sy-intervention-options button{font-size:9px;padding:5px 7px}.sy-intervention-actions button{min-height:44px}.sy-toast{max-width:calc(100vw - 24px)}
 }
-/* Settings must scroll independently without covering the intervention tray. */
+
 .settings-panel{overflow-y:auto!important;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:#8888 transparent;max-height:calc(100dvh - 64px);box-sizing:border-box}
 .settings-panel::-webkit-scrollbar{width:5px}.settings-panel::-webkit-scrollbar-thumb{background:#8888;border-radius:4px}
 @media(any-pointer:coarse),(max-width:700px){.settings-panel{position:fixed;top:calc(var(--global-bar-bottom,76px) + 8px)!important;max-height: max(0px,calc(var(--intervention-top,80dvh) - var(--global-bar-bottom,76px) - 16px))!important;max-width:calc(100vw - 16px);padding-bottom:18px}.settings-panel .setting-slider{touch-action:pan-y}.settings-panel .setting-action,.settings-panel .setting-reset{touch-action:pan-y}}

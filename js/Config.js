@@ -35,19 +35,19 @@ const Config = {
   sim: {
     foodGrowthMultiplier: 1,
     foodDecayMultiplier: 1,
-    mutationRate: 0.2, // global
+    mutationRate: 0.2,
     prey: {
       startCount: { min: 90, max: 121 },
       size: { min: 5, max: 10 },
       lifespan: { min: 90, max: 150 },
       reproduction: {
-        ageThreshold: 15, // sec
+        ageThreshold: 15,
         chance: 0.0015,
         interval: 19,
         cap: 800
       },
       speed: 2.5,
-      burstSpeedMultiplier: 2.0, // flee speed boost
+      burstSpeedMultiplier: 2.0,
       exhaustedSpeedMultiplier: 0.8,
       stamina: {
           max: 4.5,
@@ -91,26 +91,24 @@ const Config = {
     }
   },
 
-  // dynamics
   dynamic: {
     enabled: false,
-    // ecosys ratio
     ratio: {
-        optimal: 0.2,       // ideal: 1 pred per 5 prey
-        high: 0.35,         // > 0.35: too many predators
-        low: 0.10           // < 0.10: too few predators
+        optimal: 0.2, // 1 pred per 5 prey
+        high: 0.35, // too many preds
+        low: 0.10 // too few preds
     },
     prey: {
-        highPopThreshold: 800, // above this, nerf birth rate
-        lowPopThreshold: 70,   // below this, buff birth rate
+        highPopThreshold: 800, // nerf births above this
+        lowPopThreshold: 70, // buff births below this
         reproductionNerf: 0.3, 
         reproductionBuff: 1.5,
-        highRatioBuff: 1.8,    // panic breeding when predators are rampant
-        lowRatioNerf: 0.8,     // relaxed breeding when safe
-        // dependency: reproduction stops if insufficient preds
+        highRatioBuff: 1.8, // panic breeding
+        lowRatioNerf: 0.8, // less breeding when safe
+        // dependency on preds
         dependency: {
             enabled: true,
-            minPredatorRatio: 0.20 // need at least 20% predator pop to reproduce
+            minPredatorRatio: 0.20 // min 20% pred ratio
         }
     },
     predator: {
@@ -118,21 +116,19 @@ const Config = {
         lowPopThreshold: 15,
         reproductionNerf: 0.3,
         reproductionBuff: 2.0,
-        highRatioNerf: 0.2,    // intense competition when overcrowded relative to prey
-        lowRatioBuff: 1.5,     // thriving when food is abundant relative to population
+        highRatioNerf: 0.2, // too much competition
+        lowRatioBuff: 1.5, // food is abundant
         
         // hunting neeed nerfs if insufficient prey
         scarcity: {
             enabled: true,
             minPreyRatio: 0.60
         },
-        // endangered buff
         lowPopSpeedBoost: 1.2,
         lowPopHuntBoost: 1.5
     }
   },
 
-  // audio
   audio: {
     musicVolume: 0.3,
     sfxVolume: 0.6,
@@ -144,14 +140,13 @@ const Config = {
     clickVolumeBoost: 2.0,
     nomnomVolumeBoost: 1.0,
     
-    // optimization settings
-    maxVoices: 12, // hard limit on concurrent sounds
+    maxVoices: 12, // hard voice limit
     optimization: {
         enabled: true,
-        lowFpsThreshold: 45, // below this, throttle audio
-        criticalFpsThreshold: 30, // below this, minimal audio
-        highPopThreshold: 400, // mute minor sounds above this
-        nomnomThreshold: 150, // mute feeding sounds above this population
+        lowFpsThreshold: 45, // throttle audio
+        criticalFpsThreshold: 30, // bare minimum audio
+        highPopThreshold: 400, // mute minor sounds
+        nomnomThreshold: 150, // no nomnom sounds above this
         stackWindowNormal: 200,
         stackWindowThrottled: 600,
         maxStacksNormal: 3,

@@ -2,7 +2,7 @@ class Prey extends Agent {
   constructor(x, y, dna) {
     super(x, y, dna);
     this.velocity = p5.Vector.random2D().mult(this.dna.speed);
-    this.birthTime = simulation.timer; // use timer in seconds
+    this.birthTime = simulation.timer;
     this.lifespan = random(Config.sim.prey.lifespan.min, Config.sim.prey.lifespan.max)*this.dna.longevity;
     this.stamina = Config.sim.prey.stamina.max;
     this.hungry=this.energy<76;this.foodTarget=null;this.feedingOn=null;
@@ -12,7 +12,6 @@ class Prey extends Agent {
 
   generateDNA() {
     let speedVal = Config.sim.prey.speed;
-    // handle both number and object for speed
     let baseSpeed = (typeof speedVal === 'object') ? 
         random(speedVal.min, speedVal.max) : speedVal;
 
@@ -87,7 +86,7 @@ class Prey extends Agent {
     let fleeVector = createVector();
     let count = 0;
     
-    // optimization: pre-calculate squared sense radius
+    // square the sense radius once
     const threatRadius=this.dna.sense*(this.energy<35?.36:.60);
     const senseSq=threatRadius*threatRadius;
 
@@ -96,18 +95,17 @@ class Prey extends Agent {
       this.threats=simulation.predatorGrid.query(this.position.x,this.position.y,threatRadius).filter(p=>!p.removed && (p.position.x-this.position.x)**2+(p.position.y-this.position.y)**2<threatRadius**2 && !simulation.environment.blocked(this.position,p.position));
     }
     for (let predator of this.threats||[]) {
-      // optimization: manual squared distance calculation
       let dx = this.position.x - predator.position.x;
       let dy = this.position.y - predator.position.y;
       let distSq = dx * dx + dy * dy;
       
-      // Resting predators are a nearby hazard, not a full-radius pursuit threat.
+      // resting preds are still dangerous nearby, just not a full chase
       const pursuing=predator.behavior==='Hunting'||predator.huntTarget===this;
       const alertRadius=pursuing?threatRadius:Math.min(threatRadius,30+predator.size);
       if (!predator.removed && distSq < alertRadius*alertRadius) {
         let away = p5.Vector.sub(this.position, predator.position);
         away.normalize();
-        // accuracy: need actual distance for division
+        // need actual distance here for division
         let distance = Math.max(0.001,Math.sqrt(distSq));
         away.div(distance); 
         fleeVector.add(away);
@@ -115,7 +113,7 @@ class Prey extends Agent {
       }
     }
     
-    // Trusted nearby peers can signal an observed danger; no omniscient predator coordinates.
+    // trusted peers can warn each other but no magic predator coords
     if(!count&&this.energy>=35){
       for(const peer of this.communityPeers){
         if(!this.hasBond(peer)||peer.behavior!=='Fleeing'||Math.hypot(peer.position.x-this.position.x,peer.position.y-this.position.y)>55||simulation.environment.blocked(this.position,peer.position))continue;
@@ -127,10 +125,8 @@ class Prey extends Agent {
       }
     }
     if (count > 0) {
-      // strong steering behavior
       let desired = fleeVector.copy();
       
-      // determine max speed based on stamina
       let maxSpeed = this.speed*(simulation.timer<(this.injurySlowUntil||0)?.72:1);
       if(this.stamina<.15)this.sprintExhausted=true;
       if(this.stamina>1.2)this.sprintExhausted=false;
@@ -143,17 +139,14 @@ class Prey extends Agent {
       
       desired.setMag(maxSpeed);
       
-      // steering = desired - velocity
       let steer = p5.Vector.sub(desired, this.velocity);
-      steer.limit(0.5); // high steering force for quick reaction
+      steer.limit(0.5); // quick reaction
       
       this.applyForce(steer);
     } else {
-        // recovery
         if (this.stamina < Config.sim.prey.stamina.max) {
             this.stamina=Math.min(Config.sim.prey.stamina.max,this.stamina+Config.sim.prey.stamina.recoveryRate/60);
         }
-        // limit to normal speed if not fleeing
         this.velocity.limit(this.speed);
     }
     return count>0;
@@ -166,7 +159,6 @@ class Prey extends Agent {
       this.deathTime=simulation.timer;simulation.archiveGenealogy(this);
       preyArray.splice(index, 1);
       
-      // calculate total population for sound logic
       let totalPop = 0;
       if (window.simulation) {
           totalPop = window.simulation.prey.length + window.simulation.predators.length;
@@ -178,37 +170,32 @@ class Prey extends Agent {
   display() {
     noStroke();
     
-    // safety check: position and size
     if (isNaN(this.position.x) || isNaN(this.position.y) || isNaN(this.size)) {
         return; 
     }
 
-    // robust color retrieval
     let theme, preyColors;
     
     try {
         if (Config && Config.theme && Config.theme.current) {
             theme = Config.theme[Config.theme.current].agents;
-            preyColors = theme.prey; // array or string
+            preyColors = theme.prey;
         } else {
             throw new Error("config not ready");
         }
     } catch (e) {
-        // fallback
         preyColors = ['#00FF99', '#00FFFF', '#9D00FF']; 
     }
 
-    // determine color based on generation (evolution tiers)
     let colorHex;
     if (Array.isArray(preyColors)) {
         let tier = 0;
-        if (this.generation >= 6) tier = 2; // advanced
-        else if (this.generation >= 3) tier = 1; // evolved
-        // else tier 0 (base)
+        if (this.generation >= 6) tier = 2;
+        else if (this.generation >= 3) tier = 1;
         
         colorHex = preyColors[Math.min(tier, preyColors.length - 1)];
     } else {
-        colorHex = preyColors; // fallback for legacy string config
+        colorHex = preyColors; // fallback for old string config
     }
 
     fill(this.pigment());
