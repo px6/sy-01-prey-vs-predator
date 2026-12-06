@@ -16,19 +16,16 @@ class AgentInspector {
       try{soundManager.playClick();}catch(e){console.warn(e);}
     });
     document.body.appendChild(this.panel);
-    this.button=document.createElement('button');
-    this.button.innerHTML='<i class="ph ph-users-three"></i>';
-    this.button.title='Population inspection: On';
-    this.button.setAttribute('aria-label','Population inspection: On');
-    this.button.setAttribute('aria-pressed','true');
-    this.button.className='control-btn';
-    this.button.addEventListener('click',()=>{try{soundManager.playClick();}catch(e){console.warn(e);}this.enabled=!this.enabled;this.familyId=null;this.detailsOpen=false;this.selected=null;this.hovered=null;this.button.setAttribute('aria-pressed',String(this.enabled));this.button.title='Population inspection: '+(this.enabled?'On':'Off');this.button.setAttribute('aria-label',this.button.title);this.button.classList.toggle('inspection-off',!this.enabled);this.panel.style.display='none';if(simulation.isPaused)redraw();});
-    const controls=document.getElementById('btn-theme').parentElement;controls.insertBefore(this.button,controls.querySelector('.sy-touch-about'));
+    this.button=document.getElementById('setting-inspection');
+    if(this.button)this.button.addEventListener('click',()=>{this.setEnabled(!this.enabled);try{soundManager.playClick();}catch(e){console.warn(e);}});
+    this.syncToggle();
     window.addEventListener('resize',()=>{if(this.active())this.fitPanel();});
     this.lastRender=0;
     this.clickPulse=null;this.pulseFrame=0;
   }
   active(){return this.enabled;}
+  syncToggle(){if(this.button){this.button.setAttribute('aria-pressed',String(this.enabled));this.button.querySelector('[data-inspection-state]').textContent=this.enabled?'ON':'OFF';}}
+  setEnabled(enabled){this.enabled=!!enabled;this.familyId=null;this.detailsOpen=false;this.selected=null;this.hovered=null;this.viewAgent=null;this.pointerInPanel=false;this.panel.style.display='none';this.syncToggle();if(simulation.isPaused)redraw();}
   pick(x,y){
     let best=null, dist=Infinity;
     for(const a of simulation.bodyGrid.query(x,y,36)){if(a.removed)continue;
@@ -39,6 +36,7 @@ class AgentInspector {
   }
   inspectAt(x,y){if(!this.active()||!this.pick(x,y))return false;this.select(x,y);return true;}
   select(x,y,candidate=this.pick(x,y)){
+    if(candidate&&mobileControls())uiManager?.setAnalytics?.(false);
     this.familyId=null;this.selected=candidate;this.pointerInPanel=false;this.anchorSide=null;this.detailsOpen=false;this.lastRender=0;
     if(this.pulseFrame){cancelAnimationFrame(this.pulseFrame);this.pulseFrame=0;}
     this.clickPulse=null;
@@ -67,8 +65,6 @@ class AgentInspector {
   }
   render(force=false){
     const active=this.active() && simulation.state===2;
-    this.button.style.opacity=active?'1':'.65';
-    this.button.style.outline=active?'1px solid currentColor':'';
     if(!active){this.selected=null;this.pointerInPanel=false;this.panel.style.display='none';}
     const canvas=document.getElementById('sy-world');
     this.hovered=active&&!uiManager.armed&&!mobileControls()?(this.pointerInPanel?this.hovered:this.pick(mouseX,mouseY)):null;
@@ -130,15 +126,15 @@ class AgentInspector {
       const bottom=Math.max(12,h-(barTop||h-150)+12),available=h-bottom-Math.max(8,hudBottom+8);
       return {right:12,bottom,width:Math.min(460,w-24),height:Math.max(100,Math.min(h*.60,available))};
     }
-    const bottom=Math.max(24,h-(footerTop||h-92)+12);
     const width=Math.max(260,Math.min(560,w-48));
+    const bottom=controlsRight>0&&w-24-width<controlsRight+12?Math.max(18,h-(barTop||h-92)+12):18;
     return {right:24,bottom,width,height:Math.max(100,Math.min(h*.72,h-bottom-80))};
   }
   fitPanel(){
     const mobile=mobileControls(),rect=node=>node?.getBoundingClientRect();
     const hud=rect(document.getElementById('sy-stats-card')),bar=rect(uiManager?.touchBar?.elt),footer=rect(document.querySelector('.sy-desktop-footer'));
     const modes=rect(uiManager?.mapDock);
-    const layout=AgentInspector.dockLayout({w:window.innerWidth,h:window.innerHeight},mobile,Math.max(hud?.bottom||0,modes?.height?modes.bottom:0),bar?.height?bar.top:0,bar?.height?bar.top:0);
+    const layout=AgentInspector.dockLayout({w:window.innerWidth,h:window.innerHeight},mobile,mobile?(uiManager?.globalBar?.getBoundingClientRect().bottom||0):Math.max(hud?.bottom||0,modes?.height?modes.bottom:0),bar?.height?bar.top:0,0,bar?.height?bar.right:0);
     this.panel.classList.remove('sy-inspector-anchored');
     this.panel.classList.toggle('sy-inspector-docked-mobile',mobile);
     this.panel.style.setProperty('--dock-right',layout.right+'px');
@@ -172,6 +168,10 @@ class AgentInspector {
       ]
     };
   }
+  static portraitStyle(a,alive){
+    const size=Number.isFinite(a.size)?a.size:6;
+    return {color:a.pigment?.()||(a instanceof Prey?'#398caa':'#963b29'),diameter:Math.max(18,Math.min(54,size*5.2)),swell:a.pregnancy?1.12:1,alive:!!alive};
+  }
   renderProfile(a,alive){
     const mobile=mobileControls(),expanded=!!this.detailsOpen,p=this.profile(a,alive);
     const el=(tag,cls,value)=>{const n=document.createElement(tag);n.className=cls;if(value!==undefined)n.textContent=String(value);return n;};
@@ -181,7 +181,8 @@ class AgentInspector {
       const header=el('div','sy-inspector-header');
       const close=el('button','sy-inspector-close','×');close.type='button';close.dataset.inspectorClose='';close.setAttribute('aria-label','Close agent details');
       const name=el('div','sy-inspector-name'),meta=el('div','sy-inspector-meta');
-      header.append(close,name,meta);
+      const identity=el('div','sy-inspector-identity'),portrait=el('div','sy-agent-portrait'),orb=el('div','sy-agent-portrait-orb'),identityText=el('div','sy-inspector-identity-text');
+      portrait.setAttribute('aria-hidden','true');portrait.appendChild(orb);identityText.append(name,meta);identity.append(portrait,identityText);header.append(close,identity);
       const quick=el('div','sy-inspector-quick'),quickValues=[];
       for(const [label] of p.quick){const cell=el('div','sy-inspector-stat'),value=el('strong','sy-inspector-stat-value');cell.append(el('span','sy-inspector-label',label),value);quick.appendChild(cell);quickValues.push(value);}
       const behavior=el('div','sy-inspector-behavior'),pregnancy=el('div','sy-inspector-pregnancy');
@@ -196,12 +197,20 @@ class AgentInspector {
       }
       const family=el('button','sy-inspector-more','FAMILY TREE');family.type='button';family.dataset.familyOpen='';body.appendChild(family);
       this.panel.replaceChildren(header,more,body);
-      this.profileNodes={header,name,meta,quickValues,behavior,pregnancy,more,body,values};
+      this.profileNodes={header,name,meta,portrait,orb,quickValues,behavior,pregnancy,more,body,values};
       this.viewAgent=a;this.viewMobile=mobile;this.panel.scrollTop=0;
     }
     const n=this.profileNodes;
     const update=(node,value)=>{const text=String(value??'—');if(node.textContent!==text)node.textContent=text;};
     update(n.name,p.name);update(n.meta,p.meta);
+    const portrait=AgentInspector.portraitStyle(a,alive);
+    const signature=JSON.stringify(portrait);
+    if(n.portrait.dataset.signature!==signature){
+      n.portrait.dataset.signature=signature;
+      n.portrait.dataset.alive=String(portrait.alive);
+      n.orb.style.backgroundColor=portrait.color;
+      n.orb.style.width=n.orb.style.height=(portrait.diameter*portrait.swell)+'px';
+    }
     p.quick.forEach((v,i)=>update(n.quickValues[i],v[1]));
     update(n.behavior,p.behavior);update(n.pregnancy,p.pregnancy);n.pregnancy.hidden=!p.pregnancy;
     n.more.hidden=false;n.body.hidden=!expanded;this.panel.classList.toggle('expanded',expanded);

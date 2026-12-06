@@ -53,11 +53,10 @@ class UIManager {
       <div class="intro-eyebrow">PAX RED / SYSTEM STUDY 01</div>
       <h1>SY-01</h1>
       <div class="intro-sub">ARTIFICIAL LIFE · ECOLOGICAL SIMULATION</div>
-      <p class="intro-first">Observe a living system of autonomous organisms competing for resources, reproducing, inheriting traits and adapting through experience.</p>
-      <p>Your role is to observe and maintain ecological balance. Introduce organisms using limited samples when intervention is necessary. Each generational milestone earns additional samples of that species.</p>
-      <div class="intro-controls">${this.guidanceMarkup()}</div>
-      <p class="intro-note">Extinction is possible. Reintroduce compatible male and female organisms to restore a species while the simulation is active. This is an experimental model, not a prediction of real ecosystems.</p>
-      <button class="intro-begin" id="sy-start">BEGIN SIMULATION</button>
+      <p class="intro-first">An experimental ecosystem in which autonomous prey and predators compete for resources, reproduce, inherit traits and adapt through experience.</p>
+      <p class="intro-description">Observe how individuals and communities evolve over generations. Intervene when necessary using limited samples, or let the ecosystem develop on its own.</p>
+      <p class="intro-note">An experimental model of artificial life, not a prediction of real ecosystems.</p>
+      <button class="intro-begin" id="sy-start" disabled>INITIALIZING…</button>
     </div>`;
     if(!existing)document.body.appendChild(panel);
     panel.setAttribute('aria-busy','false');
@@ -186,7 +185,7 @@ class UIManager {
     // Compact, theme-aware event notification. Never intercept world input.
     this.warningBanner = createDiv('');
     this.warningBanner.class('sy-toast');
-    this.warningBanner.parent(this.uiContainer);
+    this.warningBanner.parent(document.body);
     this.warningBanner.elt.setAttribute('role','status');
     this.warningBanner.elt.setAttribute('aria-live','polite');
     this.toastQueue=[];
@@ -220,6 +219,17 @@ class UIManager {
     if(!this.toastActive)this.showNextToast();
   }
 
+  applyToastTheme(){
+    const el=this.warningBanner?.elt;if(!el)return;
+    const dark=Config.theme.current==='dark';
+    el.style.setProperty('--toast-text',dark?'#171717':'#f3f3f3');
+    el.style.setProperty('--toast-bg',dark?'#f0f0f0':'#202020');
+    el.style.color='';
+    if(this.currentToast){const other=Config.theme[dark?'light':'dark'];el.style.setProperty('--toast-accent',this.currentToast.species?other.agents[this.currentToast.species][0]:other.text);}
+  }
+  layoutToast(){
+    const r=this.globalBar?.getBoundingClientRect();this.warningBanner?.elt.style.setProperty('--toast-top',Math.max(12,(r?.height?r.bottom:0)+10)+'px');
+  }
   showNextToast(){
     const data=this.toastQueue.shift();
     if(!data){this.toastActive=false;this.currentToast=null;return;}
@@ -228,8 +238,8 @@ class UIManager {
     const el=this.warningBanner.elt;
     const theme=Config.theme[Config.theme.current],accent=data.species?theme.agents[data.species][0]:theme.ui;
     el.style.setProperty('--toast-accent',accent);
-    el.style.setProperty('--toast-text',theme.text);
-    el.style.setProperty('--toast-bg',Config.theme.current==='dark'?'rgba(26,26,26,.86)':'rgba(242,242,242,.88)');
+    this.applyToastTheme();
+    this.layoutToast();
     const icon=document.createElement('i');
     icon.className='ph '+(data.kind==='reward'?'ph-plus-circle':data.kind==='extinct'?'ph-warning-circle':data.kind==='defense'?'ph-shield-check':'ph-warning');
     icon.setAttribute('aria-hidden','true');
@@ -331,7 +341,7 @@ class UIManager {
       <label class="setting-label" for="${s.key==='musicVol'?'music-slider':'setting-'+s.key}"><span>${s.label}</span><output id="value-${s.key}">${s.value.toFixed(s.digits)}${s.unit}</output></label>
       <input id="${s.key==='musicVol'?'music-slider':'setting-'+s.key}" type="range" class="setting-slider pointer-events-auto" min="${s.min}" max="${s.max}" step="${s.step}" value="${s.value}" data-setting="${s.key}">
     </div>`);
-    this.settingsPanel=createDiv('<div class="setting-header">SIMULATION PARAMETERS</div>'+controls.slice(0,7).join('')+'<div class="setting-header">AUDIO LEVELS</div>'+controls.slice(7).join('')+'<div class="setting-header setting-research-header">RESEARCH</div><button type="button" class="setting-action" data-research><i class="ph ph-flask"></i><span>EXPERIMENT / EXPORT</span><i class="ph ph-caret-right"></i></button><button type="button" class="setting-reset"><i class="ph ph-arrow-counter-clockwise"></i> RESET TO DEFAULT</button>');
+    this.settingsPanel=createDiv('<div class="setting-header">SIMULATION PARAMETERS</div>'+controls.slice(0,7).join('')+'<div class="setting-header">AUDIO LEVELS</div>'+controls.slice(7).join('')+'<div class="setting-header setting-research-header">OBSERVATION</div><button type="button" class="setting-action sy-inspection-setting" id="setting-inspection" aria-pressed="true"><i class="ph ph-users-three"></i><span>POPULATION INSPECTION</span><span class="sy-inspection-state" data-inspection-state>ON</span></button><div class="setting-header setting-research-header">RESEARCH</div><button type="button" class="setting-action" data-research><i class="ph ph-flask"></i><span>EXPERIMENT / EXPORT</span><i class="ph ph-caret-right"></i></button><button type="button" class="setting-reset"><i class="ph ph-arrow-counter-clockwise"></i> RESET TO DEFAULT</button>');
     this.settingsPanel.class('settings-panel pointer-events-auto');
     this.settingsPanel.parent(this.uiContainer);
     const root=this.settingsPanel.elt;
@@ -489,8 +499,33 @@ class UIManager {
     bar.innerHTML='<strong class="sy-global-brand">SY-01</strong><div class="sy-global-metrics"><span><i class="touch-dot prey"></i><b id="global-prey">0</b></span><span><i class="touch-dot predator"></i><b id="global-pred">0</b></span><span id="global-gen">G1</span><span class="sy-global-food" id="global-food">FOOD —</span></div><span class="sy-global-time" id="global-time">00:00</span><div class="sy-global-controls"></div>';
     this.uiContainer.elt.appendChild(bar);this.globalBar=bar;
     const controls=bar.querySelector('.sy-global-controls');controls.append(this.controlsDiv.elt,this.musicToggleBtn.elt,this.settingsBtn.elt);
+    const analytics=document.createElement('button');analytics.type='button';analytics.className='sy-mobile-analytics control-btn';analytics.innerHTML='<i class="ph ph-chart-line" aria-hidden="true"></i>';analytics.setAttribute('aria-label','Ecology and map modes');analytics.setAttribute('aria-controls','sy-stats-card');analytics.setAttribute('aria-expanded','false');this.analyticsButton=analytics;controls.prepend(analytics);
+    this.analyticsOpen=false;
+    analytics.onclick=()=>{this.setAnalytics(!this.analyticsOpen);try{soundManager.playClick();}catch(e){}};
+    this.settingsBtn.elt.addEventListener('click',()=>{if(mobileControls())this.setAnalytics(false);});
+    const card=this.statsCard.elt;
+    const modeTitle=document.createElement('div');modeTitle.className='sy-mobile-map-title';modeTitle.textContent='MAP MODES';card.appendChild(modeTitle);
+    this.layoutMobile=()=>{
+      const mobile=mobileControls();
+      if(mobile){if(this.mapDock.parentElement!==card)card.appendChild(this.mapDock);}
+      else if(this.mapDock.parentElement!==document.body)document.body.appendChild(this.mapDock);
+      card.classList.toggle('sy-mobile-drawer',mobile);card.classList.toggle('sy-analytics-open',mobile&&this.analyticsOpen);
+      const r=bar.getBoundingClientRect();document.body.style.setProperty('--global-bar-bottom',Math.round(r.bottom)+'px');
+      const tray=this.touchBar.elt.getBoundingClientRect();document.body.style.setProperty('--intervention-top',Math.round(tray.top)+'px');
+      this.layoutMapDock();this.layoutToast();
+    };
+    window.addEventListener('resize',this.layoutMobile);
+    if(typeof ResizeObserver!=='undefined'){this.workstationObserver=new ResizeObserver(this.layoutMobile);this.workstationObserver.observe(bar);this.workstationObserver.observe(this.touchBar.elt);}
+    this.layoutMobile();
   }
 
+  setAnalytics(open){
+    this.analyticsOpen=!!open;
+    this.analyticsButton?.setAttribute('aria-expanded',String(this.analyticsOpen));
+    this.statsCard?.elt.classList.toggle('sy-analytics-open',this.analyticsOpen);
+    if(open&&mobileControls()){this.settingsPanel?.elt.classList.remove('active');if(typeof inspector!=='undefined'&&inspector){inspector.selected=null;inspector.familyId=null;inspector.panel.style.display='none';}}
+    this.layoutMobile?.();
+  }
   bindStatsExpansion(card,details,button,initialOpen=false){
     let open=initialOpen,lastPointer=-Infinity;
     const sync=()=>{
@@ -541,6 +576,7 @@ class UIManager {
     dock.appendChild(tip);document.body.appendChild(dock);this.mapDock=dock;this.syncMapDock=sync;
     this.layoutMapDock=()=>{
       if(dock.hidden)return;
+      if(mobileControls()){dock.style.top='';dock.style.left='';dock.style.width='';return;}
       const r=this.statsCard.elt.getBoundingClientRect();
       dock.style.top=Math.round(r.bottom+6)+'px';
       dock.style.left=Math.round(r.left)+'px';
@@ -593,18 +629,38 @@ class UIManager {
       }
   }
 
+  static observerControls=[
+    ['ph-cursor','Inspect organisms','Click or tap near an organism to open its properties. Click empty terrain to clear selection.'],
+    ['ph-shuffle','Random introduction','Select RANDOM, a batch size and a species to introduce samples at valid locations.'],
+    ['ph-crosshair','Manual placement','Select MANUAL, choose a species, then click or tap the map. Press Esc to cancel, or tap the armed species again.'],
+    ['ph-minus-circle','Remove organisms','Select a batch size and REMOVE to remove random organisms from the population.'],
+    ['ph-hand','Move objects','Drag movable square objects to modify the environment. Walls and solid terrain remain fixed.'],
+    ['ph-users-three','Map modes','Use the icons beneath the population index to view communities, roles, family or genetic clusters.'],
+    ['ph-pause','Pause / resume','Use the top toolbar to pause or resume observation. Inspection and interventions remain available while paused.'],
+    ['ph-gear','Settings & research','Adjust simulation parameters, toggle inspection, start seeded experiments and export research data.']
+  ];
+  static observerControlsMarkup(){
+    return this.observerControls.map(([icon,title,description])=>'<div class="sy-about-control"><div class="sy-about-control-icon"><i class="ph '+icon+'" aria-hidden="true"></i></div><div><h4>'+title+'</h4><p>'+description+'</p></div></div>').join('');
+  }
+
   createAboutOverlay() {
       const overlay = createDiv(`
         <div class="about-content">
             <div class="about-header">
                 <h2>ABOUT SY-01</h2>
-                <button id="close-about" class="icon-btn"><i class="ph-bold ph-x"></i></button>
+                <button id="close-about" class="icon-btn" type="button" aria-label="Close About"><i class="ph-bold ph-x"></i></button>
             </div>
-            <p>SY-01 is an experimental artificial life simulation exploring emergence, evolution and adaptation within autonomous ecological systems.</p>
-            <p>Organisms develop through biological life stages, inherit genetic characteristics, learn from experience, compete for resources and interact with their environment.</p>
-            <p>Through individual decisions and intergenerational adaptation, complex collective behaviors emerge without centralized control or predetermined outcomes.</p>
-            <p style="margin-top: 16px;">The system explores the relationship between individual intelligence, natural selection and ecological stability.</p>
-            <h3>OBSERVER CONTROLS</h3><p>Click or tap near an organism to inspect it. Click empty terrain to clear selection. Use the intervention tray for random introduction or explicitly arm manual placement. Drag movable objects. Escape cancels manual placement. Population removal is available only through the tray.</p><p style="margin-top: 24px; font-size: 12px; opacity: 0.7;">DESIGNED BY PAX RED</p>
+            <div class="sy-about-intro">
+              <p class="sy-about-lead">SY-01 is an experimental artificial life simulation exploring emergence, evolution and adaptation within autonomous ecological systems.</p>
+              <p>Organisms develop through biological life stages, inherit genetic characteristics, learn from experience, compete for resources and interact with their environment.</p>
+              <p>The system explores the relationship between individual intelligence, natural selection and ecological stability through individual decisions and intergenerational adaptation.</p>
+            </div>
+            <section class="sy-about-controls" aria-labelledby="sy-about-controls-title">
+              <h3 id="sy-about-controls-title">OBSERVER CONTROLS</h3>
+              <p class="sy-about-section-note">Observe freely. Intervene deliberately.</p>
+              <div class="sy-about-control-grid">${UIManager.observerControlsMarkup()}</div>
+            </section>
+            <div class="sy-about-credit">DESIGNED BY <a href="https://pax.red" target="_blank" rel="noopener noreferrer">PAX RED <i class="ph ph-arrow-up-right" aria-hidden="true"></i></a></div>
         </div>
       `);
       overlay.id('about-overlay');
@@ -754,7 +810,7 @@ class UIManager {
     const isSimOrEnd = state === 2;
     if(this.touchBar)this.touchBar.elt.hidden=state!==2;
     if(this.globalBar)this.globalBar.hidden=state!==2;
-    if(state!==2){this.armed=null;this.syncInterventions();}
+    if(state!==2){this.armed=null;this.syncInterventions();this.setAnalytics(false);}
     if(this.touchUrl)this.touchUrl.elt.hidden=state!==2;
     if(this.mapDock){this.mapDock.hidden=state!==2;this.syncMapDock();if(state===2)requestAnimationFrame(()=>this.layoutMapDock());}
     if(state!==2)this.settingsPanel?.elt.classList.remove('active');
@@ -766,6 +822,7 @@ class UIManager {
     if (this.footerDiv) this.footerDiv.style('display', isSimOrEnd ? 'flex' : 'none');
     if (this.guidanceDiv) this.guidanceDiv.style('display', isSimOrEnd ? 'block' : 'none');
     
+    this.layoutMobile?.();
     // hide overlay if state is sim
     if (state === 2) {
         const overlay = document.getElementById('cinematic-overlay');
@@ -823,10 +880,7 @@ class UIManager {
         }
     });
 
-    // update warning banner
-    if (this.warningBanner) {
-        this.warningBanner.style('color', colors.text);
-    }
+    this.applyToastTheme();
   }
   
   getThemeColor(key) {
