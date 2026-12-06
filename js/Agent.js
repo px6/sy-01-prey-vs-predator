@@ -137,7 +137,7 @@ class Agent {
     for(const [k,[lo,hi]] of Object.entries(Agent.bounds)){
       alleles[k]=[a,b].map(p=>{let v=p.dna.alleles[k][Math.floor(random(2))];if(random()<Config.sim.mutationRate){v+=random(-.08,.08)*(hi-lo);mutations++;}return Math.max(lo,Math.min(hi,v));});
     }
-    return {alleles,generation:Math.max(a.generation,b.generation)+1,parents:[a.name,b.name],lineage:a.lineage===b.lineage?a.lineage:[a.lineage,b.lineage].sort().join('+').split('+').filter((v,i,arr)=>arr.indexOf(v)===i).slice(0,8).join('+'),mutations};
+    return {alleles,generation:Math.max(a.generation,b.generation)+1,parents:[a.name,b.name],parentIds:[a.agentId,b.agentId],lineage:a.lineage===b.lineage?a.lineage:[a.lineage,b.lineage].sort().join('+').split('+').filter((v,i,arr)=>arr.indexOf(v)===i).slice(0,8).join('+'),mutations};
   }
   mate(grid,age,energy,cooldown){
     let best=null,dist=10000;

@@ -164,7 +164,7 @@ class Predator extends Agent {
   die(predators) {
     let index = predators.indexOf(this);
     if (index > -1) {
-      LifeCycle.release(this);this.removed=true;this.deathTime=simulation.timer;
+      LifeCycle.release(this);this.removed=true;this.deathTime=simulation.timer;simulation.archiveGenealogy(this);
       predators.splice(index, 1);
       
       // calculate total population for sound logic

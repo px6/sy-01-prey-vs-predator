@@ -7,7 +7,10 @@ class AgentInspector {
     this.panel.addEventListener('pointerenter',()=>{this.pointerInPanel=true;});
     this.panel.addEventListener('pointerleave',()=>{this.pointerInPanel=false;});
     this.panel.addEventListener('click',e=>{
-      if(e.target.closest('[data-inspector-close]')){this.selected=null;this.hovered=null;this.pointerInPanel=false;this.detailsOpen=false;this.panel.style.display='none';this.viewAgent=null;if(simulation.isPaused)redraw();}
+      if(e.target.closest('[data-inspector-close]')){this.familyId=null;this.selected=null;this.hovered=null;this.pointerInPanel=false;this.detailsOpen=false;this.panel.style.display='none';this.viewAgent=null;if(simulation.isPaused)redraw();}
+      else if(e.target.closest('[data-family-id]')){this.openFamily(Number(e.target.closest('[data-family-id]').dataset.familyId));}
+      else if(e.target.closest('[data-family-open]')){const a=this.selected||this.hovered;if(a){this.selected=a;this.openFamily(a.agentId);}}
+      else if(e.target.closest('[data-family-back]')){this.familyId=null;this.lastRender=0;this.render(true);}
       else if(e.target.closest('[data-inspector-more]')){if(!this.selected)this.selected=this.hovered;this.detailsOpen=!this.detailsOpen;this.lastRender=0;this.render(true);}
       else return;
       try{soundManager.playClick();}catch(e){console.warn(e);}
@@ -19,7 +22,7 @@ class AgentInspector {
     this.button.setAttribute('aria-label','Population inspection');
     this.button.setAttribute('aria-pressed','false');
     this.button.className='control-btn';
-    this.button.addEventListener('click',()=>{try{soundManager.playClick();}catch(e){console.warn(e);}this.enabled=!this.enabled;this.detailsOpen=false;if(this.enabled&&uiManager.touchBar){uiManager.touchMode=null;for(const b of uiManager.touchBar.elt.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed','false');uiManager.touchBar.elt.dataset.hint='TAP AN AGENT TO INSPECT';}else if(uiManager.touchBar)uiManager.touchBar.elt.dataset.hint='SELECT A SPECIES';this.selected=null;this.hovered=null;this.button.setAttribute('aria-pressed',String(this.enabled));if(!this.enabled)this.panel.style.display='none';if(simulation.isPaused)redraw();});
+    this.button.addEventListener('click',()=>{try{soundManager.playClick();}catch(e){console.warn(e);}this.enabled=!this.enabled;this.familyId=null;this.detailsOpen=false;if(this.enabled&&uiManager.touchBar){uiManager.touchMode=null;for(const b of uiManager.touchBar.elt.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed','false');uiManager.touchBar.elt.dataset.hint='TAP AN AGENT TO INSPECT';}else if(uiManager.touchBar)uiManager.touchBar.elt.dataset.hint='SELECT A SPECIES';this.selected=null;this.hovered=null;this.button.setAttribute('aria-pressed',String(this.enabled));if(!this.enabled)this.panel.style.display='none';if(simulation.isPaused)redraw();});
     const controls=document.getElementById('btn-theme').parentElement;controls.insertBefore(this.button,controls.querySelector('.sy-touch-about'));
     this.lastRender=0;
     this.clickPulse=null;this.pulseFrame=0;
@@ -34,7 +37,7 @@ class AgentInspector {
     return best;
   }
   select(x,y){
-    this.selected=this.pick(x,y);this.pointerInPanel=false;this.anchorSide=null;this.detailsOpen=false;this.lastRender=0;
+    this.familyId=null;this.selected=this.pick(x,y);this.pointerInPanel=false;this.anchorSide=null;this.detailsOpen=false;this.lastRender=0;
     if(this.pulseFrame){cancelAnimationFrame(this.pulseFrame);this.pulseFrame=0;}
     this.clickPulse=null;
     if(this.selected){
@@ -70,6 +73,7 @@ class AgentInspector {
     if(canvas) canvas.style.cursor=active?(this.hovered?'pointer':'crosshair'):'';
     if(simulation.state!==2){this.selected=null;this.panel.style.display='none';return;}
     if(!active)return;
+    if(this.familyId!=null){if(!simulation.familyTree(this.familyId)){this.familyId=null;}else{if(force||performance.now()-this.lastRender>=500){this.lastRender=performance.now();this.renderFamily();}return;}}
     const a=this.selected||this.hovered;
     if(!a){
       if(mobileControls()){this.panel.style.display='none';return;}
@@ -89,6 +93,38 @@ class AgentInspector {
     this.panel.style.display='block';
     this.renderProfile(a,alive);
     if(mobileControls())this.fitPanel();else this.positionNear(a,canvas,true);
+  }
+
+  openFamily(id){
+    if(!simulation.familyTree(id))return;
+    this.familyId=id;this.lastRender=0;this.familySignature=null;this.render(true);
+  }
+  renderFamily(){
+    const tree=simulation.familyTree(this.familyId);if(!tree)return;
+    const r=tree.record,theme=Config.theme[Config.theme.current];
+    this.panel.style.background=theme.background;this.panel.style.color=theme.text;this.panel.style.display='block';
+    const signature=JSON.stringify([r.id,...[tree.parents,tree.grandparents,tree.children,[r]].flat().map(x=>[x.id,x.death,x.cause])]);
+    if(this.familySignature===signature)return;
+    this.familySignature=signature;this.viewAgent=null;
+    const el=(tag,cls,value)=>{const n=document.createElement(tag);n.className=cls;if(value!==undefined)n.textContent=String(value);return n;};
+    const nav=el('div','sy-family-nav'),back=el('button','sy-inspector-more','‹ PROFILE'),close=el('button','sy-inspector-close','×');
+    back.type=close.type='button';back.dataset.familyBack='';close.dataset.inspectorClose='';nav.append(back,close);
+    const heading=el('div','sy-inspector-name','Family tree');
+    const body=el('div','sy-family-tree');
+    const node=(p,current=false)=>{
+      const b=el('button','sy-family-node'+(current?' current':''));
+      b.type='button';b.dataset.familyId=String(p.id);b.disabled=current;
+      b.append(el('strong','',p.name),el('span','',p.sex+' · G'+p.generation+' · '+(p.death===null?'Alive':'Deceased')));
+      return b;
+    };
+    const group=(label,items)=>{
+      const section=el('section','sy-family-section');section.append(el('div','sy-inspector-section-title',label));
+      const row=el('div','sy-family-row');if(items.length){for(const p of items)row.append(node(p));}else row.append(el('span','sy-inspector-label','None recorded'));section.append(row);return section;
+    };
+    body.append(group('GRANDPARENTS',tree.grandparents),group('PARENTS',tree.parents),el('div','sy-family-connector','│'),node(r,true),el('div','sy-family-connector','│'),group('OFFSPRING · '+tree.children.length,tree.children));
+    if(r.death!==null)body.append(el('div','sy-inspector-label','Death: '+r.cause+' · '+r.death.toFixed(1)+'s'));
+    this.panel.replaceChildren(nav,heading,body);this.panel.classList.add('expanded');this.panel.scrollTop=0;
+    if(mobileControls())this.fitPanel();else this.resetAnchor();
   }
 
   resetAnchor(){
@@ -204,6 +240,7 @@ class AgentInspector {
         for(const [label] of rows){const row=el('div','sy-inspector-row'),value=el('span','sy-inspector-value');row.append(el('span','sy-inspector-label',label),value);section.appendChild(row);values.push(value);}
         body.appendChild(section);
       }
+      const family=el('button','sy-inspector-more','FAMILY TREE');family.type='button';family.dataset.familyOpen='';body.appendChild(family);
       this.panel.replaceChildren(header,more,body);
       this.profileNodes={header,name,meta,quickValues,behavior,pregnancy,more,body,values};
       this.viewAgent=a;this.viewMobile=mobile;this.panel.scrollTop=0;

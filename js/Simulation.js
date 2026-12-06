@@ -80,7 +80,7 @@ class Simulation {
     this.resetStats();
     this.environment = new Environment(width,height);
     this.communities=[];this.nextCommunityScan=0;this.nextCommunityId=0;
-    if (typeof inspector !== "undefined" && inspector) inspector.selected = null;
+    if (typeof inspector !== "undefined" && inspector){inspector.selected=null;inspector.familyId=null;inspector.viewAgent=null;}
     
     this.preyReproductionLocked = false;
     this.predatorReproductionLocked = false;
@@ -133,10 +133,11 @@ class Simulation {
     loop();
   }
   
-  recordDeath(species,cause,agent=null){this.mortality[species][cause]=(this.mortality[species][cause]||0)+1;if(agent?.bornInSimulation&&!agent.maturationRecorded&&agent.ageFraction<.25)this.ecology.juvenileDeaths[species]++;}
+  recordDeath(species,cause,agent=null){if(agent)this.archiveGenealogy(agent,cause);this.mortality[species][cause]=(this.mortality[species][cause]||0)+1;if(agent?.bornInSimulation&&!agent.maturationRecorded&&agent.ageFraction<.25)this.ecology.juvenileDeaths[species]++;}
 
   resetStats() {
       this.ecology=new Ecology();
+      this.genealogy=new Map();
       this.mortality={prey:{},predator:{}};this.combat={attacks:0,resisted:0};
       this.peakTotal = 0;
       this.peakPrey = 0;
@@ -196,6 +197,24 @@ class Simulation {
     if(this.timer>=(this.nextGenerationCheck||0)){this.checkGeneration();this.nextGenerationCheck=this.timer+.5;}
   }
 
+  registerGenealogy(a,species){
+    const parents=(a.dna.parentIds||[]).slice();
+    const record={id:a.agentId,name:a.name,species,sex:a.sex,generation:a.generation,born:a.birthTime,entered:this.timer,parents,children:[],mutations:a.dna.mutations||0,lineage:a.lineage,death:null,cause:null,agent:a};
+    this.genealogy.set(record.id,record);
+    for(const id of parents){const p=this.genealogy.get(id);if(p&&!p.children.includes(record.id))p.children.push(record.id);}
+  }
+  archiveGenealogy(a,cause=null){
+    const r=this.genealogy?.get(a.agentId);if(!r)return;
+    r.death=this.timer;r.cause=cause||r.cause||'Unknown';r.agent=null;
+    r.age=Math.max(0,this.timer-a.birthTime-(a.agingDelay||0));
+    r.traits=Object.fromEntries(['speed','size','sense','curiosity','boldness','sociability','efficiency','longevity','pigment'].map(k=>[k,a.dna[k]]));
+  }
+  familyTree(id){
+    const r=this.genealogy?.get(id);if(!r)return null;
+    const get=ids=>ids.map(id=>this.genealogy.get(id)).filter(Boolean);
+    return {record:r,parents:get(r.parents),children:get(r.children),grandparents:get([...new Set(get(r.parents).flatMap(p=>p.parents))])};
+  }
+  exportGenealogy(){return [...this.genealogy.values()].map(({agent,...r})=>({...r,parents:r.parents.slice(),children:r.children.slice(),traits:r.traits?{...r.traits}:undefined}));}
   exportBiologicalState(){return BiologicalState.capture(this.prey,this.predators);}
 
   updateCommunities(){
@@ -411,7 +430,7 @@ class Simulation {
         p.generation = 1;
     }
     
-    this.prey.push(p);
+    this.prey.push(p);this.registerGenealogy(p,'prey');
     this.maxGenerations=Math.max(this.maxGenerations,p.generation);this.peakTotal=Math.max(this.peakTotal,this.prey.length+this.predators.length);
     if(dna)this.ecology.births.prey++;else if(!ignoreSamples)this.ecology.introductions.prey++;
     return p;
@@ -436,7 +455,7 @@ class Simulation {
         p.generation = 1;
     }
     
-    this.predators.push(p);
+    this.predators.push(p);this.registerGenealogy(p,'predator');
     this.maxGenerations=Math.max(this.maxGenerations,p.generation);this.peakTotal=Math.max(this.peakTotal,this.prey.length+this.predators.length);
     if(dna)this.ecology.births.predator++;else if(!ignoreSamples)this.ecology.introductions.predator++;
     return p;

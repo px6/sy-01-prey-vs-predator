@@ -134,7 +134,7 @@ class Prey extends Agent {
     let index = preyArray.indexOf(this);
     if (index > -1) {
       LifeCycle.release(this);this.removed=true;
-      this.deathTime=simulation.timer;
+      this.deathTime=simulation.timer;simulation.archiveGenealogy(this);
       preyArray.splice(index, 1);
       
       // calculate total population for sound logic
