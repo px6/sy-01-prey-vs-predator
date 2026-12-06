@@ -342,20 +342,20 @@ class Simulation {
     const r=a.size/2,p={x,y},env=this.environment;
     if(x<r||y<r||x>env.w-r||y>env.h-r||env.solidAt(p,r)||(swept&&env.wallSweep(a.position,p,r)))return false;
     if(env.objects.some(o=>(x-o.x)**2+(y-o.y)**2<(r+o.r)**2))return false;
-    for(const entry of env.foodGrid.query(x,y,r+3)){
+    for(const entry of env.foodGrid.query(x,y,r+3,this.bodyFoodScratch||=[])){
       const f=entry.patch;if(f.amount>.5&&(x-f.x)**2+(y-f.y)**2<(r+env.foodRadius(f))**2)return false;
     }
     return true;
   }
 
   resolveBodies(){
-    const agents=[...this.prey,...this.predators];
+    const agents=this.bodyAgentsScratch||=[];agents.length=0;for(const a of this.prey)agents.push(a);for(const a of this.predators)agents.push(a);
     // Multiple local position iterations resolve dense contacts without all-pairs scans.
     for(let pass=0;pass<4;pass++){
       this.bodyGrid.rebuild(agents);
       let changed=0;
       for(const a of agents){
-        for(const b of this.bodyGrid.query(a.position.x,a.position.y,26)){
+        for(const b of this.bodyGrid.query(a.position.x,a.position.y,26,this.contactScratch||=[])){
           if(b.agentId<=a.agentId||b.removed)continue;
           let dx=b.position.x-a.position.x,dy=b.position.y-a.position.y;
           const min=(a.size+b.size)*.5+.25,d2=dx*dx+dy*dy;

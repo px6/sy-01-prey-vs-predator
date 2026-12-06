@@ -96,9 +96,14 @@ class Environment {
   blocked(a,b){
     const dx=b.x-a.x,dy=b.y-a.y,d=dx*dx+dy*dy;
     if(!d)return false;
-    if(this.walls.some(o=>Math.max(a.x,b.x)>=Math.min(o.x1,o.x2)-o.r&&Math.min(a.x,b.x)<=Math.max(o.x1,o.x2)+o.r&&Math.max(a.y,b.y)>=Math.min(o.y1,o.y2)-o.r&&Math.min(a.y,b.y)<=Math.max(o.y1,o.y2)+o.r&&this.segmentDistance(a,b,o)<o.r))return true;
-    const crosses=o=>{const t=Math.max(0,Math.min(1,((o.x-a.x)*dx+(o.y-a.y)*dy)/d));return (a.x+t*dx-o.x)**2+(a.y+t*dy-o.y)**2<o.r**2;};
-    return this.obstacles.some(crosses)||this.objects.some(crosses);
+    const minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x),minY=Math.min(a.y,b.y),maxY=Math.max(a.y,b.y);
+    for(const o of this.walls)if(maxX>=Math.min(o.x1,o.x2)-o.r&&minX<=Math.max(o.x1,o.x2)+o.r&&maxY>=Math.min(o.y1,o.y2)-o.r&&minY<=Math.max(o.y1,o.y2)+o.r&&this.segmentDistance(a,b,o)<o.r)return true;
+    for(const list of [this.obstacles,this.objects])for(const o of list){
+      if(o.x<minX-o.r||o.x>maxX+o.r||o.y<minY-o.r||o.y>maxY+o.r)continue;
+      const t=Math.max(0,Math.min(1,((o.x-a.x)*dx+(o.y-a.y)*dy)/d));
+      if((a.x+t*dx-o.x)**2+(a.y+t*dy-o.y)**2<o.r**2)return true;
+    }
+    return false;
   }
   nearestFood(a){
     let best=null,score=Infinity;
@@ -150,9 +155,10 @@ class Environment {
   // Swept disk vs wall capsule, using the closest points of the movement and
   // wall segments. AABB rejection keeps distant walls out of the narrow phase.
   wallSweep(a,b,r){
+    const minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x),minY=Math.min(a.y,b.y),maxY=Math.max(a.y,b.y);
     for(const w of this.walls){
       const R=r+w.r;
-      if(Math.max(a.x,b.x)<Math.min(w.x1,w.x2)-R||Math.min(a.x,b.x)>Math.max(w.x1,w.x2)+R||Math.max(a.y,b.y)<Math.min(w.y1,w.y2)-R||Math.min(a.y,b.y)>Math.max(w.y1,w.y2)+R)continue;
+      if(maxX<Math.min(w.x1,w.x2)-R||minX>Math.max(w.x1,w.x2)+R||maxY<Math.min(w.y1,w.y2)-R||minY>Math.max(w.y1,w.y2)+R)continue;
       if(this.segmentDistance(a,b,w)<R-1e-6)return true;
     }
     return false;
