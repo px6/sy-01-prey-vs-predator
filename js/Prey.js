@@ -32,13 +32,15 @@ class Prey extends Agent {
     this.feedingOn=null;
     if(this.energy<76)this.hungry=true;
     else if(this.energy>=95){this.hungry=false;this.foodTarget=null;}
-    const fleeing=this.flee(predators);
-    LifeCycle.updateReproductiveHealth(this,fleeing||simulation.timer<(this.injurySlowUntil||0));
+    const defending=this.defendGroup();
+    const fleeing=!defending&&this.flee(predators);
+    LifeCycle.updateReproductiveHealth(this,defending||fleeing||simulation.timer<(this.injurySlowUntil||0));
     LifeCycle.pregnancyStep(this);
     const scores=this.motivations(false,fleeing);
-    let intent=fleeing?'safety':this.energy<65?'food':this.chooseMotivation(scores,['food','reproduction','rest','family','exploration','social','shelter']);
+    let intent=defending?'defense':fleeing?'safety':this.energy<65?'food':this.chooseMotivation(scores,['food','reproduction','rest','family','exploration','social','shelter']);
     this.motivation=intent;
-    if(fleeing){LifeCycle.release(this);this.behavior='Fleeing';if(simulation.timer>=(this.nextDangerMemory||0)){this.remember(this.position.x,this.position.y,'danger');this.nextDangerMemory=simulation.timer+.6;}}
+    if(defending){LifeCycle.release(this);this.behavior='Defending';}
+    else if(fleeing){LifeCycle.release(this);this.behavior='Fleeing';if(simulation.timer>=(this.nextDangerMemory||0)){this.remember(this.position.x,this.position.y,'danger');this.nextDangerMemory=simulation.timer+.6;}}
     else if(intent==='reproduction'&&LifeCycle.mateStep(this)){}
     else if(intent==='shelter'&&this.energy>=65&&this.shelterStep()){LifeCycle.release(this);if(this.behavior==='Sheltering'||this.objectIntent)this.purposefulObjectStep();}
     else {
@@ -54,6 +56,31 @@ class Prey extends Agent {
 
   }
 
+  defenseEligible(){
+    return !this.removed&&this.ageFraction>=.25&&this.energy>=45&&this.health>=45&&this.stamina>=.4&&!this.pregnancy&&this.dna.boldness>=.35;
+  }
+  defendGroup(){
+    const t=simulation.timer,env=simulation.environment;
+    if(!this.defenseEligible()){this.defenseTarget=null;return false;}
+    if(t>=(this.nextDefenseScan||0)){
+      this.nextDefenseScan=t+.35+(this.agentId%5)*.035;
+      this.defenseTarget=null;
+      for(const p of simulation.predatorGrid.query(this.position.x,this.position.y,65)){
+        if(p.removed||!p.recentPreyDeaths?.some(d=>t-d.t<12&&Math.hypot(d.x-this.position.x,d.y-this.position.y)<90)||Math.hypot(p.position.x-this.position.x,p.position.y-this.position.y)>65||env.blocked(this.position,p.position))continue;
+        let allies=0,bonds=0;
+        for(const a of simulation.preyGrid.query(p.position.x,p.position.y,65)){
+          if(!a.defenseEligible()||Math.hypot(a.position.x-p.position.x,a.position.y-p.position.y)>65||env.blocked(a.position,p.position))continue;
+          allies++;if(a!==this&&this.hasBond(a))bonds++;
+        }
+        let threats=0;for(const q of simulation.predatorGrid.query(p.position.x,p.position.y,65))if(!q.removed&&Math.hypot(q.position.x-p.position.x,q.position.y-p.position.y)<=65&&!env.blocked(q.position,p.position))threats++;
+        if(allies>=Math.max(4,threats*4)+(bonds?0:1)&& (p.health<80||p.stamina<2||p.recentPreyDeaths.filter(d=>t-d.t<12).length>=2)){this.defenseTarget=p;break;}
+      }
+    }
+    const p=this.defenseTarget;
+    if(!p||p.removed||Math.hypot(p.position.x-this.position.x,p.position.y-this.position.y)>75||env.blocked(this.position,p.position)){this.defenseTarget=null;return false;}
+    const v=p5.Vector.sub(p.position,this.position).setMag(this.speed*.8).sub(this.velocity).limit(.35);
+    this.applyForce(v);this.stamina=Math.max(0,this.stamina-.15/60);return true;
+  }
   flee(predators) {
     let fleeVector = createVector();
     let count = 0;

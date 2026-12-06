@@ -10,7 +10,7 @@ class Predator extends Agent {
     this.starvationTime = random(Config.sim.predator.starvationTime.min, Config.sim.predator.starvationTime.max);
     this.huntCount = 0;
     this.huntAttempts=0;this.abandonedHunts=0;this.huntEnergySpent=0;this.huntEnergyGained=0;this.mealReserve=0;this.failedTargets=new Map();
-    this.huntHistory = [];
+    this.huntHistory = [];this.recentPreyDeaths=[];this.defenders=new Map();
     this.stamina = Config.sim.predator.stamina.max;
     this.color = Config.theme[Config.theme.current].agents.predator;
     LifeCycle.initialize(this,dna);
@@ -153,6 +153,7 @@ class Predator extends Agent {
     soundManager.playKill();
     soundManager.playEat();
     this.lastMealTime = simulation.timer;
+    this.recentPreyDeaths.push({t:simulation.timer,x:victim.position.x,y:victim.position.y});if(this.recentPreyDeaths.length>8)this.recentPreyDeaths.shift();
     this.huntCount++;this.huntTarget=null;this.huntProgress=null;
     // add to history
     this.huntHistory.push(simulation.timer);

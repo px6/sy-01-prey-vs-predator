@@ -144,7 +144,7 @@ class Simulation {
   resetStats() {
       this.ecology=new Ecology();
       this.genealogy=new Map();
-      this.mortality={prey:{},predator:{}};this.combat={attacks:0,resisted:0};
+      this.mortality={prey:{},predator:{}};this.combat={attacks:0,resisted:0,defenseHits:0,defenseKills:0};
       this.peakTotal = 0;
       this.peakPrey = 0;
       this.peakPredator = 0;
@@ -190,6 +190,7 @@ class Simulation {
 
     this.resolveBodies();
     this.resolveHuntContacts();
+    this.resolveGroupDefense();
     if(this.timer>=this.nextCommunityScan){this.updateCommunities();this.nextCommunityScan=this.timer+2;}
     this.ecology.sample(this);
     // check extinction
@@ -362,6 +363,28 @@ class Simulation {
     ctx.restore();
   }
 
+  resolveGroupDefense(){
+    const t=this.timer,env=this.environment;
+    for(const a of this.prey){
+      const p=a.defenseTarget;
+      if(a.behavior!=='Defending'||!a.defenseEligible()||!p||p.removed||t<(a.nextDefenseHit||0))continue;
+      const reach=(a.size+p.size)*.5+3;
+      if((a.position.x-p.position.x)**2+(a.position.y-p.position.y)**2>reach*reach||env.blocked(a.position,p.position))continue;
+      // Recheck local strength at contact; no remote damage or solo execution.
+      let allies=0;
+      for(const b of this.preyGrid.query(p.position.x,p.position.y,65))if(b.defenseTarget===p&&b.defenseEligible()&&Math.hypot(b.position.x-p.position.x,b.position.y-p.position.y)<=65&&!env.blocked(b.position,p.position))allies++;
+      if(allies<3)continue;
+      a.nextDefenseHit=t+.8;a.energy-=2;a.stamina=Math.max(0,a.stamina-.22);
+      p.health-= (3+4*a.dna.boldness)*a.vitality;p.lastInjury=t;
+      p.defenders.set(a.agentId,t);this.combat.defenseHits++;
+      a.defenseHits=(a.defenseHits||0)+1;
+      if(p.health<=0){
+        const participants=[...p.defenders.values()].filter(at=>t-at<12).length;
+        this.recordDeath('predator','defense',p);p.die(this.predators);this.combat.defenseKills++;
+        uiManager.showWarning('PREY GROUP OVERPOWERED A PREDATOR',{kind:'defense',species:'prey',amount:participants});
+      }
+    }
+  }
   resolveHuntContacts(){
     for(const p of this.predators){
       const a=p.huntTarget;if(!a||a.removed||p.removed||p.behavior!=='Hunting'||this.timer<(p.nextAttack||0))continue;

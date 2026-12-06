@@ -235,7 +235,7 @@ class UIManager {
     el.style.setProperty('--toast-text',theme.text);
     el.style.setProperty('--toast-bg',Config.theme.current==='dark'?'rgba(26,26,26,.86)':'rgba(242,242,242,.88)');
     const icon=document.createElement('i');
-    icon.className='ph '+(data.kind==='reward'?'ph-plus-circle':data.kind==='extinct'?'ph-warning-circle':'ph-warning');
+    icon.className='ph '+(data.kind==='reward'?'ph-plus-circle':data.kind==='extinct'?'ph-warning-circle':data.kind==='defense'?'ph-shield-check':'ph-warning');
     icon.setAttribute('aria-hidden','true');
     const body=document.createElement('div');body.className='sy-toast-body';
     const title=document.createElement('div');title.className='sy-toast-title';
@@ -246,7 +246,8 @@ class UIManager {
     }else if(data.kind==='extinct'){
       title.textContent=data.species.toUpperCase()+' EXTINCT';
       sub.textContent=data.amount+' SAMPLES AVAILABLE';
-    }else{title.textContent=data.message;}
+    }else if(data.kind==='defense'){title.textContent='PREY GROUP OVERPOWERED A PREDATOR';sub.textContent=data.amount+' PREY CONTRIBUTED TO THE DEFENSE';}
+    else{title.textContent=data.message;}
     body.append(title);if(sub.textContent)body.append(sub);el.replaceChildren(icon,body);
     el.classList.add('visible');
     this.warningTimeout=setTimeout(()=>{

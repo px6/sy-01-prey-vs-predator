@@ -329,10 +329,10 @@ class Agent {
     const t=simulation.timer;
     if(t>=this.nextTravelCheck){
       const d=Math.hypot(this.position.x-this.travelOrigin.x,this.position.y-this.travelOrigin.y);
-      if(d<18 && !['Feeding','Resting','Sheltering','Moving object'].includes(this.behavior)){this.wanderAngle=random(Math.PI*2);this.explorationTarget=null;this.nextExplore=0;this.escapeUntil=t+random(1,2.5);}
+      if(d<18 && !['Feeding','Resting','Sheltering','Moving object','Defending'].includes(this.behavior)){this.wanderAngle=random(Math.PI*2);this.explorationTarget=null;this.nextExplore=0;this.escapeUntil=t+random(1,2.5);}
       this.travelOrigin={x:this.position.x,y:this.position.y};this.nextTravelCheck=t+3;
     }
-    if(t<this.escapeUntil&&!['Feeding','Fleeing','Hunting','Resting','Sheltering','Moving object','Seeking shelter'].includes(this.behavior)){
+    if(t<this.escapeUntil&&!['Feeding','Fleeing','Hunting','Resting','Sheltering','Moving object','Seeking shelter','Defending'].includes(this.behavior)){
       this.acceleration.mult(.25);this.wander(.45);this.foodTarget=null;
     }
   }
