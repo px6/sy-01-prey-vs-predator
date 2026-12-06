@@ -9,6 +9,7 @@ class Predator extends Agent {
     if(!dna)this.energy=Math.max(this.energy,random(82,98));
     this.starvationTime = random(Config.sim.predator.starvationTime.min, Config.sim.predator.starvationTime.max);
     this.huntCount = 0;
+    this.huntAttempts=0;this.abandonedHunts=0;this.huntEnergySpent=0;this.huntEnergyGained=0;this.mealReserve=0;this.failedTargets=new Map();
     this.huntHistory = [];
     this.stamina = Config.sim.predator.stamina.max;
     this.color = Config.theme[Config.theme.current].agents.predator;
@@ -31,8 +32,12 @@ class Predator extends Agent {
     // Slower biological aging during conservation; never reset age or extend DNA lifespan.
     this.agingDelay=(this.agingDelay||0)+(1-balance.aging)/60;
     LifeCycle.update(this);
+    // Retain a bounded portion of a previous meal rather than discarding all overflow.
+    if(this.mealReserve>0&&this.energy<95){const n=Math.min(this.mealReserve,95-this.energy,8/60);this.mealReserve-=n;this.energy+=n;}
+    const before=this.energy,wasHunting=this.behavior==='Hunting';
     const age=simulation.timer-this.birthTime-(this.agingDelay||0);
     if(age>this.lifespan || !this.metabolize(.32,balance.metabolism)){simulation.recordDeath('predator',age>this.lifespan?'age':this.health<=0?'injury':'starvation',this);this.die(predators);return;}
+    if(wasHunting)this.huntEnergySpent+=Math.max(0,before-this.energy);
     this.behavior='Exploring';
     LifeCycle.updateReproductiveHealth(this,this.health<55||simulation.timer-this.lastInjury<2);
     LifeCycle.pregnancyStep(this);
@@ -45,7 +50,7 @@ class Predator extends Agent {
     const wantsHunt=desperate||this.energy<balance.hunt;
     // Local competition for the same prey is costly; avoid redundant attacks when fed.
     const supportedJuvenile=this.ageFraction<.25&&this.energy>=25&&this.parentAgents.some(p=>!p.removed&&p.energy>58&&Math.hypot(p.position.x-this.position.x,p.position.y-this.position.y)<70&&!simulation.environment.blocked(this.position,p.position));
-    const canHunt=wantsHunt&&!supportedJuvenile&&simulation.timer-this.lastMealTime>(desperate?1.2:balance.rest);
+    const canHunt=wantsHunt&&!supportedJuvenile&&simulation.timer-this.lastMealTime>(desperate?1.2:balance.rest)&& (desperate||simulation.timer>=(this.huntRecoveryUntil||0));
     const allowed=['reproduction','rest','family','exploration','social'];if(canHunt)allowed.unshift('food');
     const intent=desperate&&canHunt?'food':this.chooseMotivation(scores,allowed);this.motivation=intent;
     if(!desperate&&intent==='reproduction'&&LifeCycle.mateStep(this)){this.huntTarget=null;}
@@ -64,20 +69,30 @@ class Predator extends Agent {
     let target=this.huntTarget;
     const valid=p=>p&&!p.removed&&(p.position.x-this.position.x)**2+(p.position.y-this.position.y)**2<this.dna.sense**2&&!simulation.environment.blocked(this.position,p.position);
     if(!valid(target))target=null;
+    if(target&&this.huntProgress&&this.huntProgress.target===target){
+      const progress=this.huntProgress,d=Math.hypot(target.position.x-this.position.x,target.position.y-this.position.y);
+      if(d<progress.best-5||target.health<progress.health){progress.best=d;progress.health=target.health;progress.last=t;}
+      if(t-progress.last>4.5&&this.energy>=35){this.failedTargets.set(target.agentId,t+8);this.abandonedHunts++;this.huntRecoveryUntil=t+1.5;this.huntTarget=null;this.huntProgress=null;this.behavior='Resting';this.velocity.mult(.35);return;}
+    }
     if(!target&&t>=(this.nextHuntScan||0)){
       this.nextHuntScan=t+.12;
+      for(const [id,until] of this.failedTargets)if(until<=t)this.failedTargets.delete(id);
       let best=Infinity;
       for(const p of simulation.preyGrid.query(this.position.x,this.position.y,this.dna.sense)){
-        if(p.removed)continue;
+        if(p.removed||(this.energy>=35&&this.failedTargets.has(p.agentId)))continue;
         const d=(p.position.x-this.position.x)**2+(p.position.y-this.position.y)**2;
         const claimed=p.attacker&&!p.attacker.removed&&p.attacker!==this&&p.attacker.huntTarget===p;
         const partner=claimed&&this.hasBond(p.attacker)&&this.energy<65&&Math.hypot(p.attacker.position.x-this.position.x,p.attacker.position.y-this.position.y)<85&&!simulation.environment.blocked(this.position,p.attacker.position);
         if(claimed&&this.energy>=35&&!partner)continue;
-        const score=d*(.65+.35*p.health/100)*(partner?.80:1);
+        const closing=Math.max(.4,this.speed-p.speed*.55),travel=Math.sqrt(d)/closing;
+        const nutrition=35+Math.max(0,p.energy)*.4+p.size*2;
+        const score=(travel+4*p.health/100+3*p.vitality)/nutrition*(partner?.80:1);
         if(d<this.dna.sense**2&&score<best&&!simulation.environment.blocked(this.position,p.position)){best=score;target=p;}
       }
     }
     this.huntTarget=target;
+    if(target&&this.huntProgress?.target!==target){this.huntAttempts++;this.huntProgress={target,best:Math.hypot(target.position.x-this.position.x,target.position.y-this.position.y),health:target.health,last:t};}
+    if(!target){this.huntProgress=null;}
     if(!target){this.stamina=Math.min(cfg.stamina.max,this.stamina+cfg.stamina.recoveryRate/60);this.behavior='Exploring';return;}
     this.behavior='Hunting';
     const dx=target.position.x-this.position.x,dy=target.position.y-this.position.y,d=Math.hypot(dx,dy);
@@ -91,10 +106,12 @@ class Predator extends Agent {
       if(index>=0)this.attack(preyArray,index);
       if(target.removed){this.huntTarget=null;return;}
     }
-    const burst=this.stamina>.15;
+    if(this.stamina<.15)this.huntExhausted=true;
+    if(this.stamina>1.5)this.huntExhausted=false;
+    const burst=!this.huntExhausted&&this.stamina>.15;
     const speed=this.speed*(burst?cfg.burstSpeedMultiplier:cfg.exhaustedSpeedMultiplier)*Math.max(this.energy<35?1:0,simulation.ecology.balance?.effort??1);
     if(burst)this.stamina=Math.max(0,this.stamina-cfg.stamina.drainRate/60);
-    else this.stamina=Math.min(cfg.stamina.max,this.stamina+.35/60);
+    else this.stamina=Math.min(cfg.stamina.max,this.stamina+.65/60);
     // Predict a short interception instead of chasing the previous position.
     const lead=Math.min(8,d/Math.max(1,speed)*.65);
     let ox=0,oy=0;
@@ -109,7 +126,7 @@ class Predator extends Agent {
     if(t<(this.nextAttack||0))return;
     this.nextAttack=t+Config.sim.predator.attackInterval;
     const strength=this.size/7*this.vitality, defense=victim.size/8*victim.vitality;
-    this.energy-=1.4;this.stamina=Math.max(0,this.stamina-.35);
+    this.energy-=1.4;this.huntEnergySpent+=1.4;this.stamina=Math.max(0,this.stamina-.35);
     simulation.combat.attacks++;
     if(random()<Math.min(.65,.15+victim.dna.boldness*.25+victim.stamina*.05)){
       this.health-=4+defense*5;this.lastInjury=t;simulation.combat.resisted++;
@@ -128,14 +145,15 @@ class Predator extends Agent {
     const angle=Math.hypot(dx,dy)>.001?Math.atan2(dy,dx):Math.atan2(this.velocity.y,this.velocity.x);
     this.mealVisual={angle,size:victim.size,color:victim.pigment(),start:simulation.timer,end:simulation.timer+1.1};this.chewUntil=simulation.timer+1.1;
     this.velocity.mult(0);this.acceleration.mult(0);
-    this.energy=Math.min(100,this.energy+55+victim.energy*.55);
+    const nutrition=55+victim.energy*.55,absorbed=Math.min(100-this.energy,nutrition);
+    this.energy+=absorbed;const stored=Math.min(30-this.mealReserve,Math.max(0,nutrition-absorbed));this.mealReserve+=stored;this.huntEnergyGained+=absorbed+stored;
     this.behavior='Feeding';
     this.remember(this.position.x,this.position.y,'hunt');
     preyArray.splice(index, 1);
     soundManager.playKill();
     soundManager.playEat();
     this.lastMealTime = simulation.timer;
-    this.huntCount++;this.huntTarget=null;
+    this.huntCount++;this.huntTarget=null;this.huntProgress=null;
     // add to history
     this.huntHistory.push(simulation.timer);
     // keep only last 5 (eventho we filter by time anyway)

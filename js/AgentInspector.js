@@ -172,7 +172,7 @@ class AgentInspector {
       pregnancy:a.pregnancy?'Pregnant · '+pregnancy:'',
       sections:[
         ['State',[['ID',a.agentId],['Lifetime used',pct(a.ageFraction)],['Biological lifespan',number(a.lifespan,1)+'s'],['Pregnancy',pregnancy],['Mate',a.mateTarget?.name||'None']]],
-        ['Biology',[['Vitality',pct(a.vitality)],['Fertility',pct(a.fertility)],['Effective fertility',pct(a.effectiveFertility)],['Offspring',a.offspring],['Nutrition received',number(a.nutritionReceived||0,1)],['Nutrition provided',number(a.nutritionProvided||0,1)]]],
+        ['Biology',[['Vitality',pct(a.vitality)],['Fertility',pct(a.fertility)],['Effective fertility',pct(a.effectiveFertility)],['Offspring',a.offspring],['Nutrition received',number(a.nutritionReceived||0,1)],['Nutrition provided',number(a.nutritionProvided||0,1)],...(a instanceof Predator?[['Meal reserve',number(a.mealReserve||0,1)],['Hunt attempts',a.huntAttempts||0],['Abandoned hunts',a.abandonedHunts||0],['Hunting energy spent',number(a.huntEnergySpent||0,1)],['Hunting energy gained',number(a.huntEnergyGained||0,1)]]:[])]],
         ['Traits',[['Speed',number(a.speed)+' / '+number(a.dna.speed)+' genetic'],['Size',number(a.size)+' / '+number(a.dna.size)+' genetic'],['Sense',number(a.dna.sense,1)],['Personality',a.personality||'Unclassified'],['Curiosity',number(a.dna.curiosity)],['Sociability',number(a.dna.sociability)]]],
         ['Lineage',[['Parents',a.parents?.join(' / ')||'Founder'],['Lineage',a.lineage],['Mutations',a.dna.mutations||0]]],
         ['Motivations',[['Current priority',a.motivation||'Exploring'],...['safety','food','reproduction','rest','exploration','family','social','shelter'].map(k=>[k[0].toUpperCase()+k.slice(1),Math.round((a.utilityScores?.[k]||0)*100)+'/100'])]],
