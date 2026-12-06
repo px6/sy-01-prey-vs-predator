@@ -198,10 +198,39 @@ class Agent {
   hasBond(peer){
     return !!peer&&!peer.removed&&(this.bonds.get(peer.agentId)?.strength||0)>=.35&&(peer.bonds?.get(this.agentId)?.strength||0)>=.35;
   }
+  // Local influence is based on observed familiar peers, not an assigned ruler.
+  societyStep(peers){
+    const t=simulation.timer,env=simulation.environment;
+    const influence=p=>.45*p.experience+.25*p.health/100+.2*p.dna.sociability+.1*Math.min(1,p.knowledgeShared/10);
+    const trusted=this.communityPeers;
+    this.socialLeader=null;
+    let best=influence(this)+.025;
+    for(const p of trusted){const score=influence(p);if(score>best){best=score;this.socialLeader=p;}}
+    const rivals=peers.filter(p=>!this.hasBond(p)&&this.communityId&&p.communityId&&p.communityId!==this.communityId);
+    this.localCompetition=rivals.length;
+    this.rivalVector=null;
+    if(rivals.length&&this.territory&&this.energy>=65){
+      let dx=0,dy=0;
+      for(const p of rivals){const x=this.position.x-p.position.x,y=this.position.y-p.position.y,d=Math.hypot(x,y);if(d>0&&d<35){dx+=x/d*(1-d/35);dy+=y/d*(1-d/35);}}
+      this.rivalVector=createVector(dx,dy).limit(.08);
+    }
+    // A shared refuge is an observed location, never a globally assigned destination.
+    this.sharedShelter=null;
+    for(const p of trusted){
+      const m=p.memory.find(m=>m.kind==='shelter'&&t-m.time<25&&Math.hypot(m.x-this.position.x,m.y-this.position.y)<this.dna.sense&&!env.blocked(this.position,m));
+      if(m&&(!this.sharedShelter||m.value>this.sharedShelter.value))this.sharedShelter={...m};
+    }
+  }
   communityMotion(){
     if(!['Exploring','Resting','Conserving energy'].includes(this.behavior)||this.energy<65||this.stress>.45)return;
     const env=simulation.environment,peers=this.communityPeers.filter(p=>this.hasBond(p)&&Math.hypot(p.position.x-this.position.x,p.position.y-this.position.y)<90&&!env.blocked(this.position,p.position));
+    if(this.rivalVector)this.applyForce(this.rivalVector);
+    if(this.territory&&this.communityId&&this.motivation==='social'){
+      const p=this.territory,d=Math.hypot(p.x-this.position.x,p.y-this.position.y);
+      if(d>45&&d<130&&!env.blocked(this.position,p))this.applyForce(createVector(p.x-this.position.x,p.y-this.position.y).setMag(.045));
+    }
     if(!peers.length)return;
+    const leader=this.socialLeader;if(leader&&peers.includes(leader))this.applyForce(createVector(leader.velocity.x-this.velocity.x,leader.velocity.y-this.velocity.y).limit(.045));
     let dx=0,dy=0,vx=0,vy=0,n=0;
     for(const p of peers){dx+=p.position.x-this.position.x;dy+=p.position.y-this.position.y;vx+=p.velocity.x;vy+=p.velocity.y;n++;}
     const d=Math.hypot(dx/n,dy/n),weight=.35+.65*this.dna.sociability;
@@ -220,6 +249,7 @@ class Agent {
     const peers=[];for(const b of grid.query(this.position.x,this.position.y,75)){if(b!==this&&!b.removed&&(b.position.x-this.position.x)**2+(b.position.y-this.position.y)**2<75**2&&!simulation.environment.blocked(this.position,b.position)){peers.push(b);if(peers.length===8)break;}}
     this.nearby=peers.length;
     this.communityStep(peers);
+    this.societyStep(peers);
     this.memory=this.memory.filter(m=>t-m.time<75);
     for(const [id,c] of this.contacts)if(t-c.last>45)this.contacts.delete(id);
     for(const b of peers){

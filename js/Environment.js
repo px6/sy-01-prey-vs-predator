@@ -267,11 +267,13 @@ class Environment {
   localShelter(a){
     const p=a.position,r=a.size/2+2,range=Math.min(100,a.dna.sense),candidates=[{x:p.x,y:p.y}];
     for(let i=0;i<8;i++){const angle=i*Math.PI/4;for(const d of [range*.4,range*.8])candidates.push({x:p.x+Math.cos(angle)*d,y:p.y+Math.sin(angle)*d});}
+    if(a.sharedShelter)candidates.push(a.sharedShelter);
     let best=null,score=-Infinity;
     for(const q of candidates){
       if(q.x<r||q.y<r||q.x>this.w-r||q.y>this.h-r||this.solidAt(q,r)||this.wallSweep(p,q,r)||this.blocked(p,q)||this.objects.some(o=>Math.hypot(q.x-o.x,q.y-o.y)<r+o.r))continue;
       const cover=this.coverAt(q);if(cover<.25)continue;
       let v=cover-Math.hypot(q.x-p.x,q.y-p.y)/range*.24;
+      if(a.sharedShelter&&Math.hypot(q.x-a.sharedShelter.x,q.y-a.sharedShelter.y)<15)v+=.08*a.dna.sociability;
       for(const m of a.memory){if(Math.hypot(q.x-m.x,q.y-m.y)<30){if(m.kind==='danger')v-=.4;else if(m.kind==='shelter')v+=.15*m.value;}}
       if(v>score){best={...q,cover};score=v;}
     }
@@ -307,14 +309,25 @@ class Environment {
     const r=o.r+.05,goal={x:Math.max(r,Math.min(this.w-r,x)),y:Math.max(r,Math.min(this.h-r,y))};
     const circles=[...this.obstacles,...this.objects.filter(b=>b!==o),...agents.filter(a=>!a.removed).map(a=>({x:a.position.x,y:a.position.y,r:a.size*.5}))];
     const clear=(a,b)=>{
-      if(this.wallSweep(a,b,r))return false;
+      // The drag clearance is slightly larger than physical contact radius.
+      // Permit tangential or outward motion from an existing contact, but
+      // never allow the swept path to deepen overlap or cross a wall.
+      for(const w of this.walls){
+        const R=r+w.r;
+        if(!this.nearWall(a,w,R)&&!this.nearWall(b,w,R)&&
+          (Math.max(a.x,b.x)<Math.min(w.x1,w.x2)-R||Math.min(a.x,b.x)>Math.max(w.x1,w.x2)+R||Math.max(a.y,b.y)<Math.min(w.y1,w.y2)-R||Math.min(a.y,b.y)>Math.max(w.y1,w.y2)+R))continue;
+        const nearest=this.segmentDistance(a,b,w);
+        if(nearest>=R-1e-6)continue;
+        const before=this.wallDistance(a,w).d,after=this.wallDistance(b,w).d;
+        if(before>=R-1e-6||nearest<before-1e-6||after<before-1e-6) return false;
+      }
       const dx=b.x-a.x,dy=b.y-a.y,d=dx*dx+dy*dy;
       for(const c of circles){
         const rr=r+c.r,initial=(a.x-c.x)**2+(a.y-c.y)**2;
         const u=Math.max(0,Math.min(1,((c.x-a.x)*dx+(c.y-a.y)*dy)/(d||1)));
         const nearest=(a.x+u*dx-c.x)**2+(a.y+u*dy-c.y)**2;
         // Permit movement away from a pre-existing contact, never deeper into it.
-        if(nearest<rr*rr-1e-6&&!(initial<rr*rr&&nearest>=initial-1e-6&&(b.x-c.x)**2+(b.y-c.y)**2>initial))return false;
+        if(nearest<rr*rr-1e-6&&!(initial<rr*rr&&nearest>=initial-1e-6&&(b.x-c.x)**2+(b.y-c.y)**2>=initial-1e-6))return false;
       }
       return true;
     };

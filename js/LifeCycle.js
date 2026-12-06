@@ -109,15 +109,27 @@ class LifeCycle {
     child.parentAgents=[a,b];
     for(const p of [a,b]){if(p.removed)continue;p.dependentChildren=p.dependentChildren.filter(c=>!c.removed&&c.ageFraction<.25);p.dependentChildren.push(child);}
   }
+  static teach(parent,child){
+    const t=simulation.timer;
+    if(parent.removed||child.removed||Math.hypot(parent.position.x-child.position.x,parent.position.y-child.position.y)>35||simulation.environment.blocked(parent.position,child.position))return false;
+    const m=parent.memory.find(m=>['food','danger','shelter','hunt'].includes(m.kind)&&t-m.time<45&&!child.memory.some(n=>n.kind===m.kind&&Math.hypot(n.x-m.x,n.y-m.y)<20&&n.time>=m.time));
+    if(!m)return false;
+    child.remember(m.x,m.y,m.kind,m.value*.8);
+    const learned=child.memory.find(n=>n.kind===m.kind&&Math.hypot(n.x-m.x,n.y-m.y)<20);
+    if(learned)learned.time=m.time;
+    child.culturalLessons=(child.culturalLessons||0)+1;parent.lessonsTaught=(parent.lessonsTaught||0)+1;
+    return true;
+  }
   static family(a){
     const t=simulation.timer;
     if(t>=a.nextFamilyTransfer){
       a.nextFamilyTransfer=t+1;
       a.dependentChildren=a.dependentChildren.filter(c=>!c.removed&&c.ageFraction<.25);
       for(const c of a.dependentChildren){
+        this.teach(a,c);
         if(a.energy>(a instanceof Predator?58:70)&&c.energy<75&&Math.hypot(a.position.x-c.position.x,a.position.y-c.position.y)<35&&!simulation.environment.blocked(a.position,c.position)){
           const amount=Math.min(a instanceof Predator?7:4,a.energy-(a instanceof Predator?58:70),75-c.energy);a.energy-=amount;c.energy+=amount;a.nutritionProvided+=amount;c.nutritionReceived+=amount;
-          const m=a.memory.at(-1);if(m)c.remember(m.x,m.y,m.kind,m.value);
+
         }
       }
       if(a.ageFraction>=.25)a.parentAgents=[];
