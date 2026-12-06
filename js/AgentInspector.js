@@ -1,7 +1,7 @@
-// Minimal agent inspection. No simulation intervention while inspecting.
+// Passive inspection coexists with observer interventions.
 class AgentInspector {
   constructor() {
-    this.enabled=false; this.selected=null; this.hovered=null;
+    this.enabled=true; this.selected=null; this.hovered=null;
     this.panel=document.createElement('section');this.panel.className='sy-inspector';
     this.panel.style.cssText='position:fixed;z-index:125;display:none;pointer-events:auto;';
     this.panel.addEventListener('pointerenter',()=>{this.pointerInPanel=true;});
@@ -18,11 +18,11 @@ class AgentInspector {
     document.body.appendChild(this.panel);
     this.button=document.createElement('button');
     this.button.innerHTML='<i class="ph ph-users-three"></i>';
-    this.button.title='Population / Inspect agents';
-    this.button.setAttribute('aria-label','Population inspection');
-    this.button.setAttribute('aria-pressed','false');
+    this.button.title='Population inspection: On';
+    this.button.setAttribute('aria-label','Population inspection: On');
+    this.button.setAttribute('aria-pressed','true');
     this.button.className='control-btn';
-    this.button.addEventListener('click',()=>{try{soundManager.playClick();}catch(e){console.warn(e);}this.enabled=!this.enabled;this.familyId=null;this.detailsOpen=false;if(this.enabled&&uiManager.touchBar){uiManager.touchMode=null;for(const b of uiManager.touchBar.elt.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed','false');uiManager.touchBar.elt.dataset.hint='TAP AN AGENT TO INSPECT';}else if(uiManager.touchBar)uiManager.touchBar.elt.dataset.hint='SELECT A SPECIES';this.selected=null;this.hovered=null;this.button.setAttribute('aria-pressed',String(this.enabled));if(!this.enabled)this.panel.style.display='none';if(simulation.isPaused)redraw();});
+    this.button.addEventListener('click',()=>{try{soundManager.playClick();}catch(e){console.warn(e);}this.enabled=!this.enabled;this.familyId=null;this.detailsOpen=false;this.selected=null;this.hovered=null;this.button.setAttribute('aria-pressed',String(this.enabled));this.button.title='Population inspection: '+(this.enabled?'On':'Off');this.button.setAttribute('aria-label',this.button.title);this.button.classList.toggle('inspection-off',!this.enabled);this.panel.style.display='none';if(simulation.isPaused)redraw();});
     const controls=document.getElementById('btn-theme').parentElement;controls.insertBefore(this.button,controls.querySelector('.sy-touch-about'));
     window.addEventListener('resize',()=>{if(this.active())this.fitPanel();});
     this.lastRender=0;
@@ -30,15 +30,16 @@ class AgentInspector {
   }
   active(){return this.enabled;}
   pick(x,y){
-    let best=null, dist=24*24;
-    for(const a of simulation.bodyGrid.query(x,y,32)){if(a.removed)continue;
+    let best=null, dist=Infinity;
+    for(const a of simulation.bodyGrid.query(x,y,36)){if(a.removed)continue;
       const d=(a.position.x-x)**2+(a.position.y-y)**2;
-      if(d<dist){best=a;dist=d;}
+      const radius=Math.max(mobileControls()?26:19,a.size*.5+10);if(d<=radius*radius&&d<dist){best=a;dist=d;}
     }
     return best;
   }
-  select(x,y){
-    this.familyId=null;this.selected=this.pick(x,y);this.pointerInPanel=false;this.anchorSide=null;this.detailsOpen=false;this.lastRender=0;
+  inspectAt(x,y){if(!this.active()||!this.pick(x,y))return false;this.select(x,y);return true;}
+  select(x,y,candidate=this.pick(x,y)){
+    this.familyId=null;this.selected=candidate;this.pointerInPanel=false;this.anchorSide=null;this.detailsOpen=false;this.lastRender=0;
     if(this.pulseFrame){cancelAnimationFrame(this.pulseFrame);this.pulseFrame=0;}
     this.clickPulse=null;
     if(this.selected){
@@ -70,20 +71,14 @@ class AgentInspector {
     this.button.style.outline=active?'1px solid currentColor':'';
     if(!active){this.selected=null;this.pointerInPanel=false;this.panel.style.display='none';}
     const canvas=document.getElementById('sy-world');
-    this.hovered=active&&!mobileControls()?(this.pointerInPanel?this.hovered:this.pick(mouseX,mouseY)):null;
-    if(canvas) canvas.style.cursor=active?(this.hovered?'pointer':'crosshair'):'';
+    this.hovered=active&&!uiManager.armed&&!mobileControls()?(this.pointerInPanel?this.hovered:this.pick(mouseX,mouseY)):null;
+    if(canvas) canvas.style.cursor=uiManager.armed?'crosshair':this.hovered?'pointer':'';
+    if(this.hovered&&this.hovered!==this.selected){push();noFill();stroke(Config.theme[Config.theme.current].text+'55');strokeWeight(1);ellipse(this.hovered.position.x,this.hovered.position.y,this.hovered.size+9);pop();}
     if(simulation.state!==2){this.selected=null;this.panel.style.display='none';return;}
     if(!active)return;
     if(this.familyId!=null){if(!simulation.familyTree(this.familyId)){this.familyId=null;}else{if(force||performance.now()-this.lastRender>=500){this.lastRender=performance.now();this.renderFamily();}return;}}
-    const a=this.selected||this.hovered;
-    if(!a){
-      if(mobileControls()){this.panel.style.display='none';return;}
-      this.resetAnchor();
-      const theme=Config.theme[Config.theme.current];
-      this.panel.style.background=theme.background+'eb';this.panel.style.color=theme.text;this.panel.style.display='block';
-      if(force||performance.now()-this.lastRender>=150){this.lastRender=performance.now();this.viewAgent=null;this.panel.textContent='POPULATION · '+simulation.prey.length+' prey / '+simulation.predators.length+' predators · Select an agent';}
-      return;
-    }
+    const a=this.selected;
+    if(!a){this.panel.style.display='none';this.viewAgent=null;return;}
     const alive=!a.removed;
     if(alive){push();noFill();stroke(Config.theme[Config.theme.current].text);strokeWeight(1);ellipse(a.position.x,a.position.y,(a.size+12)*this.outlineScale(a));pop();}
     if(!force && performance.now()-this.lastRender<150)return;
@@ -142,7 +137,8 @@ class AgentInspector {
   fitPanel(){
     const mobile=mobileControls(),rect=node=>node?.getBoundingClientRect();
     const hud=rect(document.getElementById('sy-stats-card')),bar=rect(uiManager?.touchBar?.elt),footer=rect(document.querySelector('.sy-desktop-footer'));
-    const layout=AgentInspector.dockLayout({w:window.innerWidth,h:window.innerHeight},mobile,hud?.bottom,bar?.height?bar.top:0,footer?.height?footer.top:0);
+    const modes=rect(uiManager?.mapDock);
+    const layout=AgentInspector.dockLayout({w:window.innerWidth,h:window.innerHeight},mobile,Math.max(hud?.bottom||0,modes?.height?modes.bottom:0),bar?.height?bar.top:0,bar?.height?bar.top:0);
     this.panel.classList.remove('sy-inspector-anchored');
     this.panel.classList.toggle('sy-inspector-docked-mobile',mobile);
     this.panel.style.setProperty('--dock-right',layout.right+'px');

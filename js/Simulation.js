@@ -72,6 +72,7 @@ class Simulation {
   }
 
   reset(experiment=null) {
+    if(typeof uiManager!=='undefined'&&uiManager){uiManager.armed=null;uiManager.syncInterventions?.();}
     this.experiment=experiment?{...experiment}:null;
     if(this.experiment&&typeof randomSeed==='function')randomSeed(this.experiment.seed);
     if(this.experiment)this.nextAgentId=0;
@@ -494,6 +495,22 @@ class Simulation {
       if(free(px,py)){a.position.x=px;a.position.y=py;return true;}
     }
     return false;
+  }
+
+  observerBatch(species,quantity,point=null){
+    if(this.state!==2||!['prey','predator','remove'].includes(species)||![1,5,10].includes(quantity))return 0;
+    if(point&&(!Number.isFinite(point.x)||!Number.isFinite(point.y)))return 0;
+    let count=0;
+    for(let i=0;i<quantity&&this.state===2;i++){
+      if(species==='remove'){if(!this.prey.length&&!this.predators.length)break;this.removeRandomAgent();count++;continue;}
+      if(this.userSamples[species]<=0)break;
+      const x=point?point.x:random(8,Math.max(8,this.environment.w-8)),y=point?point.y:random(8,Math.max(8,this.environment.h-8));
+      const agent=species==='prey'?this.addPrey(x,y):this.addPredator(x,y);
+      if(!agent)break;count++;
+    }
+    this.bodyGrid.rebuild(this.prey,this.predators);
+    if(this.state===2)this.checkGeneration();
+    return count;
   }
 
   addPrey(x, y, dna = null, ignoreSamples = false) {

@@ -30,9 +30,10 @@ class UIManager {
 
     // footer credits bottom right
     this.createFooter();
+    this.createObservationDock();
 
     // user guidance bottom left
-    this.createGuidance();
+    this.createWorkstation();
 
     // initial theme apply
     this.applyTheme();
@@ -41,12 +42,7 @@ class UIManager {
   }
 
   guidanceMarkup() {
-    return `<div class="sy-touch-guide">Use your limited samples to experiment with the ecosystem and intervene when necessary.</div><div class="sy-control-guide">
-      <span><i class="ph-bold ph-mouse-left-click"></i> SPAWN PREY</span>
-      <span><kbd>A</kbd> + <i class="ph-bold ph-mouse-left-click"></i> OR HOLD TO SPAWN PREDATOR</span>
-      <span><kbd>SPACE</kbd> REMOVE RANDOM AGENT · HOLD TO ACCELERATE</span>
-      <span>POPULATION BUTTON · INSPECT AGENTS</span>
-    </div>`;
+    return '<div class="sy-observer-guide">Select organisms to inspect them. Use the intervention tray to introduce or remove samples. Drag movable objects to modify terrain.</div>';
   }
 
   createOnboarding() {
@@ -335,7 +331,7 @@ class UIManager {
       <label class="setting-label" for="${s.key==='musicVol'?'music-slider':'setting-'+s.key}"><span>${s.label}</span><output id="value-${s.key}">${s.value.toFixed(s.digits)}${s.unit}</output></label>
       <input id="${s.key==='musicVol'?'music-slider':'setting-'+s.key}" type="range" class="setting-slider pointer-events-auto" min="${s.min}" max="${s.max}" step="${s.step}" value="${s.value}" data-setting="${s.key}">
     </div>`);
-    this.settingsPanel=createDiv('<div class="setting-header">SIMULATION PARAMETERS</div>'+controls.slice(0,7).join('')+'<div class="setting-header">AUDIO LEVELS</div>'+controls.slice(7).join('')+'<div class="setting-header setting-research-header">OBSERVATION</div><label class="sy-overlay-label" for="sy-observation-mode">Map overlay</label><select id="sy-observation-mode" class="sy-overlay-select"><option value="none">Off</option><option value="communities">Communities</option><option value="specializations">Specializations</option><option value="family">Selected family</option><option value="genetics">Genetic clusters</option></select><div class="sy-overlay-help" id="sy-overlay-help">Original map appearance.</div><div class="setting-header setting-research-header">RESEARCH</div><button type="button" class="setting-action" data-research><i class="ph ph-flask"></i><span>EXPERIMENT / EXPORT</span><i class="ph ph-caret-right"></i></button><button type="button" class="setting-reset"><i class="ph ph-arrow-counter-clockwise"></i> RESET TO DEFAULT</button>');
+    this.settingsPanel=createDiv('<div class="setting-header">SIMULATION PARAMETERS</div>'+controls.slice(0,7).join('')+'<div class="setting-header">AUDIO LEVELS</div>'+controls.slice(7).join('')+'<div class="setting-header setting-research-header">RESEARCH</div><button type="button" class="setting-action" data-research><i class="ph ph-flask"></i><span>EXPERIMENT / EXPORT</span><i class="ph ph-caret-right"></i></button><button type="button" class="setting-reset"><i class="ph ph-arrow-counter-clockwise"></i> RESET TO DEFAULT</button>');
     this.settingsPanel.class('settings-panel pointer-events-auto');
     this.settingsPanel.parent(this.uiContainer);
     const root=this.settingsPanel.elt;
@@ -357,14 +353,6 @@ class UIManager {
       soundManager.playClick();
     });
 
-    const overlay=root.querySelector('#sy-observation-mode');
-    if(overlay)overlay.onchange=()=>{
-      simulation.observationMode=overlay.value;
-      const descriptions={none:'Original map appearance.',communities:'H = herd · P = pack. Matching rings identify groups.',specializations:'D defender · E explorer · G guardian · F gatherer · H hunter · S scout · B builder.',family:'Select an agent in inspection mode. P parents · GP grandparents · C offspring.',genetics:'G prey · g predator. Cluster ranks update every five simulated seconds.'};
-      root.querySelector('#sy-overlay-help').textContent=descriptions[overlay.value];
-      try{soundManager.playClick();}catch(e){}
-      if(simulation.isPaused)redraw();
-    };
     root.querySelector('[data-research]').onclick=()=>this.openResearch();
     // initialize slider state if already muted
     setTimeout(() => {
@@ -453,43 +441,66 @@ class UIManager {
   }
 
   createTouchControls(){
-    this.touchMode=null;
-    this.touchBar=createDiv('<button type="button" data-mode="prey" aria-pressed="false"><span class="sy-action-title"><span class="touch-dot prey"></span>PREY</span><small id="touch-prey-count"></small></button><button type="button" data-mode="predator" aria-pressed="false"><span class="sy-action-title"><span class="touch-dot predator"></span>PREDATOR</span><small id="touch-predator-count"></small></button><button type="button" id="touch-remove" aria-label="Remove random agent; hold to accelerate"><span class="sy-action-title"><i class="ph ph-minus-circle"></i>REMOVE</span><small>RANDOM AGENT</small></button>');
-    this.touchBar.class('sy-touch-bar pointer-events-auto');this.touchBar.elt.hidden=true;this.touchBar.parent(this.uiContainer);
+    this.placement='random';this.quantity=1;this.armed=null;
+    this.touchBar=createDiv('<div class="sy-intervention-options"><div class="sy-intervention-placement"><button type="button" data-placement="random" aria-pressed="true" title="Introduce at random valid positions"><i class="ph ph-shuffle"></i> RANDOM</button><button type="button" data-placement="manual" aria-pressed="false" title="Arm placement on the map"><i class="ph ph-crosshair"></i> MANUAL</button></div><div class="sy-intervention-quantity"><button type="button" data-quantity="1" aria-pressed="true">×1</button><button type="button" data-quantity="5" aria-pressed="false">×5</button><button type="button" data-quantity="10" aria-pressed="false">×10</button></div></div><div class="sy-intervention-actions"><button type="button" data-spawn="prey" aria-pressed="false"><span class="sy-action-title"><span class="touch-dot prey"></span>+ PREY</span><small id="touch-prey-count"></small></button><button type="button" data-spawn="predator" aria-pressed="false"><span class="sy-action-title"><span class="touch-dot predator"></span>+ PREDATOR</span><small id="touch-predator-count"></small></button><button type="button" id="touch-remove"><span class="sy-action-title"><i class="ph ph-minus-circle"></i> REMOVE</span><small>RANDOM</small></button></div><div class="sy-intervention-status" role="status"></div>');
+    this.touchBar.class('sy-intervention-tray pointer-events-auto');this.touchBar.elt.hidden=true;this.touchBar.parent(this.uiContainer);
     const root=this.touchBar.elt;
-    for(const b of root.querySelectorAll('[data-mode]'))b.onclick=()=>{
-      soundManager.playClick();const mode=b.dataset.mode;
-      if(inspector?.active())inspector.button.click();
-      this.touchMode=this.touchMode===mode?null:mode;
-      for(const q of root.querySelectorAll('[data-mode]'))q.setAttribute('aria-pressed',String(q.dataset.mode===this.touchMode));
-      this.touchBar.elt.dataset.hint=this.touchMode?'TAP THE MAP TO INTRODUCE '+this.touchMode.toUpperCase():'SELECT A SPECIES';
+    for(const button of root.querySelectorAll('[data-placement]'))button.onclick=()=>{this.placement=button.dataset.placement;this.armed=null;this.syncInterventions();soundManager.playClick();};
+    for(const button of root.querySelectorAll('[data-quantity]'))button.onclick=()=>{this.quantity=Number(button.dataset.quantity);this.syncInterventions();soundManager.playClick();};
+    for(const button of root.querySelectorAll('[data-spawn]'))button.onclick=()=>{
+      if(simulation.state!==2)return;const species=button.dataset.spawn;soundManager.playClick();
+      if(this.placement==='manual'){this.armed=this.armed===species?null:species;this.syncInterventions();}
+      else this.intervene(species);
     };
-    const remove=root.querySelector('#touch-remove');
-    remove.addEventListener('pointerdown',e=>{if(e.button>0||e.isPrimary===false)return;
-      if(inspector?.active())inspector.button.click();e.preventDefault();remove.setPointerCapture?.(e.pointerId);startTouchRemoval();});
-    for(const name of ['pointerup','pointercancel','lostpointercapture'])remove.addEventListener(name,()=>{if(removalHold?.source==='touch')cancelRemovalHold();});
-    remove.addEventListener('click',e=>{if(e.detail===0&&removalAllowed())removeObserverAgent();});
+    root.querySelector('#touch-remove').onclick=()=>{this.armed=null;this.intervene('remove');};
     this.touchAbout=document.createElement('button');this.touchAbout.className='control-btn sy-touch-about';this.touchAbout.title='About';this.touchAbout.setAttribute('aria-label','About SY-01');this.touchAbout.innerHTML='<i class="ph ph-info"></i>';this.touchAbout.onclick=()=>{soundManager.playClick();this.showAbout();};this.controlsDiv.elt.appendChild(this.touchAbout);
     this.statsCard.elt.id='sy-stats-card';
     const card=this.statsCard.elt;
     const details=document.createElement('div');details.className='sy-stats-details';details.id='sy-population-details';
     for(const child of Array.from(card.children).slice(2))details.appendChild(child);
     card.appendChild(details);
-    const expand=document.createElement('button');expand.className='sy-stats-expand';expand.type='button';expand.textContent='DETAILS +';expand.setAttribute('aria-expanded','false');expand.setAttribute('aria-controls',details.id);card.appendChild(expand);
+    const expand=document.createElement('button');expand.className='sy-stats-expand';expand.type='button';expand.innerHTML='<i class="ph ph-caret-down" aria-hidden="true"></i>';expand.setAttribute('aria-expanded','false');expand.setAttribute('aria-controls',details.id);card.appendChild(expand);
     this.bindStatsExpansion(card,details,expand,!mobileControls());
-    this.touchBar.elt.dataset.hint='SELECT A SPECIES';
+    this.syncInterventions();
     this.touchUrl=createDiv('<a href="https://simulation01.vrsm.cc">simulation01.vrsm.cc</a>');this.touchUrl.class('sy-touch-url pointer-events-auto');this.touchUrl.parent(this.uiContainer);
     this.guidanceDiv?.elt?.classList.add('sy-desktop-guide');
     this.footerDiv?.elt?.classList.add('sy-desktop-footer');
+  }
+
+  syncInterventions(){
+    const root=this.touchBar?.elt;if(!root)return;
+    for(const b of root.querySelectorAll('[data-placement]'))b.setAttribute('aria-pressed',String(b.dataset.placement===this.placement));
+    for(const b of root.querySelectorAll('[data-quantity]'))b.setAttribute('aria-pressed',String(Number(b.dataset.quantity)===this.quantity));
+    for(const b of root.querySelectorAll('[data-spawn]'))b.setAttribute('aria-pressed',String(b.dataset.spawn===this.armed));
+    root.querySelector('.sy-intervention-status').textContent=this.armed?'PLACE '+this.quantity+' '+this.armed.toUpperCase()+' · TAP MAP · ESC TO CANCEL':'';
+    document.getElementById('sy-world')?.classList.toggle('placement-armed',!!this.armed);
+  }
+  intervene(species,point=null){
+    if(simulation.state!==2||document.getElementById('sy-restart-confirm')||document.getElementById('about-overlay')?.classList.contains('visible'))return 0;
+    const count=simulation.observerBatch(species,this.quantity,point);
+    this.armed=null;this.syncInterventions();
+    if(count&&species!=='remove')soundManager.playSpawn();
+    if(simulation.isPaused)redraw();
+    this.update(simulation.prey.length,simulation.predators.length,simulation.timer);
+    return count;
+  }
+  createWorkstation(){
+    const bar=document.createElement('header');bar.className='sy-global-bar';bar.hidden=true;
+    bar.innerHTML='<strong class="sy-global-brand">SY-01</strong><div class="sy-global-metrics"><span><i class="touch-dot prey"></i><b id="global-prey">0</b></span><span><i class="touch-dot predator"></i><b id="global-pred">0</b></span><span id="global-gen">G1</span><span class="sy-global-food" id="global-food">FOOD —</span></div><span class="sy-global-time" id="global-time">00:00</span><div class="sy-global-controls"></div>';
+    this.uiContainer.elt.appendChild(bar);this.globalBar=bar;
+    const controls=bar.querySelector('.sy-global-controls');controls.append(this.controlsDiv.elt,this.musicToggleBtn.elt,this.settingsBtn.elt);
   }
 
   bindStatsExpansion(card,details,button,initialOpen=false){
     let open=initialOpen,lastPointer=-Infinity;
     const sync=()=>{
       card.classList.toggle('expanded',open);
-      button.textContent=open?'COMPACT −':'EXPAND +';
+      button.innerHTML='<i class="ph ph-caret-'+(open?'up':'down')+'" aria-hidden="true"></i>';
+      button.setAttribute('aria-label',open?'Collapse population index':'Expand population index');
+      button.title=open?'Collapse population index':'Expand population index';
       button.setAttribute('aria-expanded',String(open));
       details.dataset.open=String(open);
+      if(typeof uiManager!=='undefined')uiManager?.layoutMapDock?.();
     };
     const toggle=()=>{
       open=!open;sync();
@@ -499,6 +510,44 @@ class UIManager {
     button.addEventListener('pointerdown',e=>{e.stopPropagation();});
     button.addEventListener('pointerup',e=>{if(e.button>0||e.isPrimary===false)return;e.preventDefault();e.stopPropagation();lastPointer=performance.now();toggle();});
     button.addEventListener('click',e=>{e.stopPropagation();if(performance.now()-lastPointer<700)return;toggle();});
+  }
+
+  static mapModes=[
+    {key:'none',icon:'ph-eye-slash',label:'Off',detail:'Original map appearance. Hide all observational markings without changing the simulation.'},
+    {key:'communities',icon:'ph-users-three',label:'Communities',detail:'Matching rings and identifiers show observed social groups. H = prey herd, P = predator pack. Membership changes as relationships develop.'},
+    {key:'specializations',icon:'ph-sparkle',label:'Specializations',detail:'Learned dominant skills: D defender, E explorer, G guardian, F gatherer, H hunter, S scout, B builder. Roles can change during life.'},
+    {key:'family',icon:'ph-git-branch',label:'Family',detail:'Select an organism using population inspection. Lines show living relatives: P parents, GP grandparents, C offspring. SELF marks the selected organism.'},
+    {key:'genetics',icon:'ph-dna',label:'Genetic clusters',detail:'G = prey, g = predator. Rings identify sampled genetic similarity across inherited traits. Cluster ranks update every five simulated seconds; they are not fixed subspecies.'}
+  ];
+  static nextMapMode(current,requested){
+    return this.mapModes.some(m=>m.key===requested)?(current===requested?'none':requested):current||'none';
+  }
+  createObservationDock(){
+    const dock=document.createElement('div');dock.id='sy-mapmode-dock';dock.className='sy-mapmode-dock';dock.setAttribute('role','group');dock.setAttribute('aria-label','Map modes');dock.hidden=true;
+    const tip=document.createElement('div');tip.className='sy-mapmode-tip';tip.id='sy-mapmode-tip';tip.setAttribute('role','tooltip');tip.hidden=true;
+    const heading=document.createElement('strong'),detail=document.createElement('span');tip.append(heading,detail);
+    const buttons=[];
+    const show=m=>{heading.textContent=m.label;detail.textContent=m.detail;tip.hidden=false;};
+    const hide=()=>{tip.hidden=true;};
+    const sync=()=>{for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.mode===(simulation.observationMode||'none')));};
+    for(const m of UIManager.mapModes){
+      const b=document.createElement('button');b.type='button';b.className='sy-mapmode-btn';b.dataset.mode=m.key;b.setAttribute('aria-label',m.label);b.setAttribute('aria-description',m.detail);b.innerHTML='<i class="ph '+m.icon+'" aria-hidden="true"></i>';
+      b.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')show(m);});
+      b.addEventListener('pointerleave',hide);b.addEventListener('focus',()=>show(m));b.addEventListener('blur',hide);
+      b.addEventListener('keydown',e=>{if(e.key==='Escape')hide();});
+      b.onclick=()=>{simulation.observationMode=UIManager.nextMapMode(simulation.observationMode||'none',m.key);sync();if(mobileControls()){show(UIManager.mapModes.find(x=>x.key===simulation.observationMode));clearTimeout(this.mapTipTimer);this.mapTipTimer=setTimeout(hide,5000);}try{soundManager.playClick();}catch(e){}if(simulation.isPaused)redraw();};
+      buttons.push(b);dock.appendChild(b);
+    }
+    dock.appendChild(tip);document.body.appendChild(dock);this.mapDock=dock;this.syncMapDock=sync;
+    this.layoutMapDock=()=>{
+      if(dock.hidden)return;
+      const r=this.statsCard.elt.getBoundingClientRect();
+      dock.style.top=Math.round(r.bottom+6)+'px';
+      dock.style.left=Math.round(r.left)+'px';
+      dock.style.width=Math.round(r.width)+'px';
+    };
+    if(typeof ResizeObserver!=='undefined'){this.mapDockObserver=new ResizeObserver(this.layoutMapDock);this.mapDockObserver.observe(this.statsCard.elt);}
+    window.addEventListener('resize',this.layoutMapDock);sync();
   }
 
   createFooter() {
@@ -511,11 +560,11 @@ class UIManager {
     this.footerDiv.parent(this.uiContainer);
     this.footerDiv.style('position', 'absolute');
     this.footerDiv.style('bottom', '24px');
-    this.footerDiv.style('right', '24px');
+    this.footerDiv.style('left', '24px');
     this.footerDiv.style('display', 'flex');
     this.footerDiv.style('gap', '8px');
     this.footerDiv.style('flex-direction', 'column');
-    this.footerDiv.style('align-items', 'flex-end');
+    this.footerDiv.style('align-items', 'flex-start');
 
     // binding about click
     setTimeout(() => {
@@ -538,8 +587,8 @@ class UIManager {
       const overlay = document.getElementById('about-overlay');
       overlay.classList.add('visible');
       
-      // pause game
-      if (window.simulation && !window.simulation.isPaused) {
+      this.aboutWasRunning=simulation.state===2&&!simulation.isPaused;
+      if (this.aboutWasRunning) {
           document.getElementById('btn-pause').click(); // trigger pause click to update ui
       }
   }
@@ -555,7 +604,7 @@ class UIManager {
             <p>Organisms develop through biological life stages, inherit genetic characteristics, learn from experience, compete for resources and interact with their environment.</p>
             <p>Through individual decisions and intergenerational adaptation, complex collective behaviors emerge without centralized control or predetermined outcomes.</p>
             <p style="margin-top: 16px;">The system explores the relationship between individual intelligence, natural selection and ecological stability.</p>
-            <p style="margin-top: 24px; font-size: 12px; opacity: 0.7;">DESIGNED BY PAX RED</p>
+            <h3>OBSERVER CONTROLS</h3><p>Click or tap near an organism to inspect it. Click empty terrain to clear selection. Use the intervention tray for random introduction or explicitly arm manual placement. Drag movable objects. Escape cancels manual placement. Population removal is available only through the tray.</p><p style="margin-top: 24px; font-size: 12px; opacity: 0.7;">DESIGNED BY PAX RED</p>
         </div>
       `);
       overlay.id('about-overlay');
@@ -565,7 +614,7 @@ class UIManager {
       // close logic
       const close = () => {
           document.getElementById('about-overlay').classList.remove('visible');
-          if (window.simulation && window.simulation.isPaused) {
+          if (this.aboutWasRunning && simulation.isPaused) {
               document.getElementById('btn-pause').click(); // pause click to resume and update ui
           }
       };
@@ -629,7 +678,7 @@ class UIManager {
 
   update(preyCount, predatorCount, timerValue) {
     const now=performance.now();
-    if(this.touchBar){const p=this.touchBar.elt.querySelector('#touch-prey-count'),h=this.touchBar.elt.querySelector('#touch-predator-count');p.textContent=simulation.userSamples.prey+' LEFT';h.textContent=simulation.userSamples.predator+' LEFT';const disabled=simulation.state!==2||preyCount+predatorCount===0;this.touchBar.elt.querySelector('#touch-remove').disabled=disabled;}
+    if(this.touchBar){const p=this.touchBar.elt.querySelector('#touch-prey-count'),h=this.touchBar.elt.querySelector('#touch-predator-count');p.textContent=simulation.userSamples.prey+' LEFT';h.textContent=simulation.userSamples.predator+' LEFT';const disabled=simulation.state!==2||preyCount+predatorCount===0;this.touchBar.elt.querySelector('#touch-remove').disabled=disabled;for(const b of this.touchBar.elt.querySelectorAll('[data-spawn]'))b.disabled=simulation.state!==2||simulation.userSamples[b.dataset.spawn]<=0;}
     if(this.lastUIState!==simulation.state){this.updateVisibility(simulation.state);this.lastUIState=simulation.state;}
     if(this.lastHUDUpdate!==undefined && now-this.lastHUDUpdate<250 && simulation.state===2)return;
     this.lastHUDUpdate=now;
@@ -653,6 +702,7 @@ class UIManager {
     const pPreySamples = document.getElementById('stat-prey-samples');
     const pPredSamples = document.getElementById('stat-predator-samples');
 
+    for(const [id,value] of [['global-prey',preyCount],['global-pred',predatorCount],['global-gen','G'+simulation.maxGenerations],['global-time',timerStr],['global-food','FOOD '+Math.round((simulation.ecology.history.at(-1)?.food||0)*100)+'%']]){const e=document.getElementById(id);if(e)e.textContent=value;}
     if (pPrey) pPrey.innerText = preyCount;
     if (pPred) pPred.innerText = predatorCount;
     if (pTime) pTime.innerText = timerStr;
@@ -703,7 +753,10 @@ class UIManager {
     // 1 title 2 sim 3 end
     const isSimOrEnd = state === 2;
     if(this.touchBar)this.touchBar.elt.hidden=state!==2;
+    if(this.globalBar)this.globalBar.hidden=state!==2;
+    if(state!==2){this.armed=null;this.syncInterventions();}
     if(this.touchUrl)this.touchUrl.elt.hidden=state!==2;
+    if(this.mapDock){this.mapDock.hidden=state!==2;this.syncMapDock();if(state===2)requestAnimationFrame(()=>this.layoutMapDock());}
     if(state!==2)this.settingsPanel?.elt.classList.remove('active');
     
     if (this.statsCard) this.statsCard.style('display', isSimOrEnd ? 'flex' : 'none');
