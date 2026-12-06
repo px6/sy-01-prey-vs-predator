@@ -10,7 +10,7 @@ class Predator extends Agent {
     this.starvationTime = random(Config.sim.predator.starvationTime.min, Config.sim.predator.starvationTime.max);
     this.huntCount = 0;
     this.huntAttempts=0;this.abandonedHunts=0;this.huntEnergySpent=0;this.huntEnergyGained=0;this.mealReserve=0;this.failedTargets=new Map();
-    this.huntHistory = [];this.recentPreyDeaths=[];this.defenders=new Map();
+    this.huntHistory = [];this.defenseAvoidance=0;this.defenseRetreats=0;this.defenseThreats=new Map();this.recentPreyDeaths=[];this.defenders=new Map();
     this.stamina = Config.sim.predator.stamina.max;
     this.color = Config.theme[Config.theme.current].agents.predator;
     LifeCycle.initialize(this,dna);
@@ -45,6 +45,7 @@ class Predator extends Agent {
       LifeCycle.release(this);this.huntTarget=null;this.behavior='Feeding';this.velocity.mult(0);this.acceleration.mult(0);this.stamina=Math.min(Config.sim.predator.stamina.max,this.stamina+1/60);
       LifeCycle.family(this);simulation.environment.resolve(this);return;
     }
+    if(this.retreatFromDefense()){LifeCycle.release(this);super.update();return;}
     const scores=this.motivations(true,false,balance);
     const desperate=this.energy<35;
     const wantsHunt=desperate||this.energy<balance.hunt;
@@ -64,11 +65,47 @@ class Predator extends Agent {
 
   }
 
+  learnDefense(attacker,damage){
+    const t=simulation.timer;
+    this.defenseAvoidance=Math.min(1,this.defenseAvoidance+this.dna.learningRate*damage/12);
+    this.defenseThreats.set(attacker.agentId,t+30);
+    while(this.defenseThreats.size>16)this.defenseThreats.delete(this.defenseThreats.keys().next().value);
+    this.remember(attacker.position.x,attacker.position.y,'danger',this.defenseAvoidance);
+  }
+  retreatFromDefense(){
+    const t=simulation.timer,env=simulation.environment;
+    if(t>=(this.nextDefenseAssessment||0)){
+      this.nextDefenseAssessment=t+.3;
+      this.defenseAvoidance=Math.max(0,this.defenseAvoidance-.002);
+      for(const [id,until] of this.defenseThreats)if(until<=t)this.defenseThreats.delete(id);
+      let dx=0,dy=0,n=0;
+      for(const a of simulation.preyGrid.query(this.position.x,this.position.y,65)){
+        if(a.removed||a.defenseTarget!==this||a.behavior!=='Defending'||Math.hypot(a.position.x-this.position.x,a.position.y-this.position.y)>65||env.blocked(this.position,a.position))continue;
+        dx+=this.position.x-a.position.x;dy+=this.position.y-a.position.y;n++;
+      }
+      const danger=n>=3&&(this.health<60||this.defenseAvoidance>.18||n>=6);
+      if(danger&&(this.energy>=25||this.health<35)){
+        if(t>=(this.defenseRetreatUntil||0))this.defenseRetreats++;
+        this.defenseRetreatUntil=t+1.5;
+        this.defenseEscape={x:dx/n,y:dy/n};
+      }
+    }
+    if(t>=(this.defenseRetreatUntil||0)||!this.defenseEscape)return false;
+    this.huntTarget=null;this.huntProgress=null;this.behavior='Avoiding defenders';this.motivation='safety';
+    this.applyForce(createVector(this.defenseEscape.x,this.defenseEscape.y).setMag(this.speed*1.1).sub(this.velocity).limit(.45));return true;
+  }
+  defenseRisk(prey){
+    const t=simulation.timer;
+    const known=this.defenseThreats.has(prey.agentId)?1:0;
+    const active=prey.defenseTarget===this&&prey.behavior==='Defending'?1:0;
+    const memory=this.memory.some(m=>m.kind==='danger'&&t-m.time<30&&Math.hypot(m.x-prey.position.x,m.y-prey.position.y)<35);
+    return 1+active*2+this.defenseAvoidance*(known*3+(memory?1:0));
+  }
   hunt(preyArray) {
     const t=simulation.timer,cfg=Config.sim.predator;
     let target=this.huntTarget;
     const valid=p=>p&&!p.removed&&(p.position.x-this.position.x)**2+(p.position.y-this.position.y)**2<this.dna.sense**2&&!simulation.environment.blocked(this.position,p.position);
-    if(!valid(target))target=null;
+    if(!valid(target)||(target&&this.energy>=35&&this.defenseRisk(target)>2.5))target=null;
     if(target&&this.huntProgress&&this.huntProgress.target===target){
       const progress=this.huntProgress,d=Math.hypot(target.position.x-this.position.x,target.position.y-this.position.y);
       if(d<progress.best-5||target.health<progress.health){progress.best=d;progress.health=target.health;progress.last=t;}
@@ -86,7 +123,7 @@ class Predator extends Agent {
         if(claimed&&this.energy>=35&&!partner)continue;
         const closing=Math.max(.4,this.speed-p.speed*.55),travel=Math.sqrt(d)/closing;
         const nutrition=35+Math.max(0,p.energy)*.4+p.size*2;
-        const score=(travel+4*p.health/100+3*p.vitality)/nutrition*(partner?.80:1);
+        const score=(travel+4*p.health/100+3*p.vitality)/nutrition*(partner?.80:1)*(this.energy<35?1:this.defenseRisk(p));
         if(d<this.dna.sense**2&&score<best&&!simulation.environment.blocked(this.position,p.position)){best=score;target=p;}
       }
     }
@@ -110,7 +147,7 @@ class Predator extends Agent {
     if(this.stamina>1.5)this.huntExhausted=false;
     const burst=!this.huntExhausted&&this.stamina>.15;
     const speed=this.speed*(burst?cfg.burstSpeedMultiplier:cfg.exhaustedSpeedMultiplier)*Math.max(this.energy<35?1:0,simulation.ecology.balance?.effort??1);
-    if(burst)this.stamina=Math.max(0,this.stamina-cfg.stamina.drainRate/60);
+    if(burst)this.stamina=Math.max(0,this.stamina-cfg.stamina.drainRate/60*this.enduranceCost());
     else this.stamina=Math.min(cfg.stamina.max,this.stamina+.65/60);
     // Predict a short interception instead of chasing the previous position.
     const lead=Math.min(8,d/Math.max(1,speed)*.65);
@@ -125,7 +162,7 @@ class Predator extends Agent {
     const victim=preyArray[index],t=simulation.timer;
     if(t<(this.nextAttack||0))return;
     this.nextAttack=t+Config.sim.predator.attackInterval;
-    const strength=this.size/7*this.vitality, defense=victim.size/8*victim.vitality;
+    const strength=this.size/7*this.vitality*this.dna.strength, defense=victim.size/8*victim.vitality*victim.dna.strength;
     this.energy-=1.4;this.huntEnergySpent+=1.4;this.stamina=Math.max(0,this.stamina-.35);
     simulation.combat.attacks++;
     if(random()<Math.min(.65,.15+victim.dna.boldness*.25+victim.stamina*.05)){

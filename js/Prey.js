@@ -56,8 +56,10 @@ class Prey extends Agent {
 
   }
 
+  defenseStrength(){return this.dna.strength*(1+Math.min(.35,(this.defenseVictories||0)*.07+(this.defenseExperience||0)*.02));}
+  defenseCourage(){return Math.min(1,this.dna.boldness+Math.min(.20,(this.defenseVictories||0)*.04));}
   defenseEligible(){
-    return !this.removed&&this.ageFraction>=.25&&this.energy>=45&&this.health>=45&&this.stamina>=.4&&!this.pregnancy&&this.dna.boldness>=.35;
+    return !this.removed&&this.ageFraction>=.25&&this.energy>=45&&this.health>=45&&this.stamina>=.4&&!this.pregnancy&&this.defenseCourage()>=.35;
   }
   defendGroup(){
     const t=simulation.timer,env=simulation.environment;
@@ -134,7 +136,7 @@ class Prey extends Agent {
       if(this.stamina>1.2)this.sprintExhausted=false;
       if (!this.sprintExhausted) {
           maxSpeed *= Config.sim.prey.burstSpeedMultiplier;
-          this.stamina=Math.max(0,this.stamina-Config.sim.prey.stamina.drainRate/60);
+          this.stamina=Math.max(0,this.stamina-Config.sim.prey.stamina.drainRate/60*this.enduranceCost());
       } else {
           maxSpeed *= Config.sim.prey.exhaustedSpeedMultiplier;
       }

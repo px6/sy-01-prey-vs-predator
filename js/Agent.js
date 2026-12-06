@@ -33,6 +33,7 @@ class Agent {
       const v=this.dna[k] ?? random(lo,hi);
       return [k,[v,Math.max(lo,Math.min(hi,v*random(.85,1.15)))]];
     }));
+    for(const k of Object.keys(bounds))this.dna.alleles[k]||=[1,1];
     for(const k of Object.keys(bounds))this.dna[k]=(this.dna.alleles[k][0]+this.dna.alleles[k][1])/2;
     this.generation = this.dna.generation || 1;
     
@@ -131,13 +132,14 @@ class Agent {
     this.motivation=best;return best;
   }
 
-  static bounds={speed:[.8,4],size:[4,13],sense:[40,210],curiosity:[0,1],boldness:[0,1],sociability:[0,1],pigment:[0,1],efficiency:[.7,1.25],learningRate:[.03,.25],longevity:[.75,1.3]};
+  static bounds={speed:[.8,4],size:[4,13],sense:[40,210],curiosity:[0,1],boldness:[0,1],sociability:[0,1],pigment:[0,1],efficiency:[.7,1.25],learningRate:[.03,.25],longevity:[.75,1.3],strength:[.75,1.25]};
+  mutationProbability(){return Math.min(1,Config.sim.mutationRate*(1+Math.min(.5,(this.defenseVictories||0)*.10)));}
   static child(a,b){
-    const alleles={};let mutations=0;
+    const alleles={},mutationDetails=[];let mutations=0;
     for(const [k,[lo,hi]] of Object.entries(Agent.bounds)){
-      alleles[k]=[a,b].map(p=>{let v=p.dna.alleles[k][Math.floor(random(2))];if(random()<Config.sim.mutationRate){v+=random(-.08,.08)*(hi-lo);mutations++;}return Math.max(lo,Math.min(hi,v));});
+      alleles[k]=[a,b].map(p=>{let v=p.dna.alleles[k][Math.floor(random(2))];if(random()<p.mutationProbability()){const before=v;v=Math.max(lo,Math.min(hi,v+random(-.08,.08)*(hi-lo)));if(v!==before){mutations++;mutationDetails.push({trait:k,parent:p.agentId,before,after:v});}}return Math.max(lo,Math.min(hi,v));});
     }
-    return {alleles,generation:Math.max(a.generation,b.generation)+1,parents:[a.name,b.name],parentIds:[a.agentId,b.agentId],lineage:a.lineage===b.lineage?a.lineage:[a.lineage,b.lineage].sort().join('+').split('+').filter((v,i,arr)=>arr.indexOf(v)===i).slice(0,8).join('+'),mutations};
+    return {alleles,generation:Math.max(a.generation,b.generation)+1,parents:[a.name,b.name],parentIds:[a.agentId,b.agentId],lineage:a.lineage===b.lineage?a.lineage:[a.lineage,b.lineage].sort().join('+').split('+').filter((v,i,arr)=>arr.indexOf(v)===i).slice(0,8).join('+'),mutations,mutationDetails};
   }
   mate(grid,age,energy,cooldown){
     let best=null,dist=10000;
@@ -329,17 +331,19 @@ class Agent {
     const t=simulation.timer;
     if(t>=this.nextTravelCheck){
       const d=Math.hypot(this.position.x-this.travelOrigin.x,this.position.y-this.travelOrigin.y);
-      if(d<18 && !['Feeding','Resting','Sheltering','Moving object','Defending'].includes(this.behavior)){this.wanderAngle=random(Math.PI*2);this.explorationTarget=null;this.nextExplore=0;this.escapeUntil=t+random(1,2.5);}
+      if(d<18 && !['Feeding','Resting','Sheltering','Moving object','Defending','Avoiding defenders'].includes(this.behavior)){this.wanderAngle=random(Math.PI*2);this.explorationTarget=null;this.nextExplore=0;this.escapeUntil=t+random(1,2.5);}
       this.travelOrigin={x:this.position.x,y:this.position.y};this.nextTravelCheck=t+3;
     }
-    if(t<this.escapeUntil&&!['Feeding','Fleeing','Hunting','Resting','Sheltering','Moving object','Seeking shelter','Defending'].includes(this.behavior)){
+    if(t<this.escapeUntil&&!['Feeding','Fleeing','Hunting','Resting','Sheltering','Moving object','Seeking shelter','Defending','Avoiding defenders'].includes(this.behavior)){
       this.acceleration.mult(.25);this.wander(.45);this.foodTarget=null;
     }
   }
+  metabolicCost(){return 1+.28*(this.dna.strength-1)+.10*(this.dna.speed-2.5);}
+  enduranceCost(){return Math.max(.85,1+.12*(this.dna.speed-2.5));}
   metabolize(base,multiplier=1) {
     const speedSq = this.velocity.x*this.velocity.x+this.velocity.y*this.velocity.y;
     const juvenileFactor=this.ageFraction<.25?.65+.35*this.ageFraction/.25:1;
-    this.energy -= (base*(.65+.35*this.vitality) + .13*speedSq + .035*this.size + .001*this.dna.sense)/60/this.dna.efficiency*multiplier*juvenileFactor;
+    this.energy -= (base*(.65+.35*this.vitality) + .13*speedSq + .035*this.size + .001*this.dna.sense)/60/this.dna.efficiency*multiplier*juvenileFactor*this.metabolicCost();
     if(this.energy>65&&simulation.timer-this.lastInjury>8)this.health=Math.min(100,this.health+.10*this.vitality);
     return this.energy > 0 && this.health>0;
   }

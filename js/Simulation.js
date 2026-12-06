@@ -206,22 +206,22 @@ class Simulation {
 
   registerGenealogy(a,species){
     const parents=(a.dna.parentIds||[]).slice();
-    const record={id:a.agentId,name:a.name,species,sex:a.sex,generation:a.generation,born:a.birthTime,entered:this.timer,parents,children:[],mutations:a.dna.mutations||0,lineage:a.lineage,death:null,cause:null,agent:a};
+    const record={id:a.agentId,name:a.name,species,sex:a.sex,generation:a.generation,born:a.birthTime,entered:this.timer,parents,children:[],mutations:a.dna.mutations||0,mutationDetails:(a.dna.mutationDetails||[]).map(m=>({...m})),lineage:a.lineage,death:null,cause:null,agent:a};
     this.genealogy.set(record.id,record);
     for(const id of parents){const p=this.genealogy.get(id);if(p&&!p.children.includes(record.id))p.children.push(record.id);}
   }
   archiveGenealogy(a,cause=null){
     const r=this.genealogy?.get(a.agentId);if(!r)return;
     r.death=this.timer;r.cause=cause||r.cause||'Unknown';r.agent=null;
-    r.age=Math.max(0,this.timer-a.birthTime-(a.agingDelay||0));
-    r.traits=Object.fromEntries(['speed','size','sense','curiosity','boldness','sociability','efficiency','longevity','pigment'].map(k=>[k,a.dna[k]]));
+    r.age=Math.max(0,this.timer-a.birthTime-(a.agingDelay||0));r.defenseVictories=a.defenseVictories||0;
+    r.traits=Object.fromEntries(['speed','size','sense','curiosity','boldness','sociability','efficiency','longevity','pigment','strength'].map(k=>[k,a.dna[k]]));
   }
   familyTree(id){
     const r=this.genealogy?.get(id);if(!r)return null;
     const get=ids=>ids.map(id=>this.genealogy.get(id)).filter(Boolean);
     return {record:r,parents:get(r.parents),children:get(r.children),grandparents:get([...new Set(get(r.parents).flatMap(p=>p.parents))])};
   }
-  exportGenealogy(){return [...this.genealogy.values()].map(({agent,...r})=>({...r,parents:r.parents.slice(),children:r.children.slice(),traits:r.traits?{...r.traits}:undefined}));}
+  exportGenealogy(){return [...this.genealogy.values()].map(({agent,...r})=>({...r,parents:r.parents.slice(),children:r.children.slice(),mutationDetails:r.mutationDetails?.map(m=>({...m})),traits:r.traits?{...r.traits}:undefined}));}
   static experimentSettings(seed,prey,predators){
     const values=[seed,prey,predators].map(Number);
     if(!values.every(Number.isSafeInteger)||values[0]<0||values[0]>4294967295||values[1]<0||values[1]>Config.sim.prey.reproduction.cap||values[2]<0||values[2]>Config.sim.predator.populationCap||values[1]+values[2]===0)throw Error('Invalid seed or population');
@@ -375,11 +375,14 @@ class Simulation {
       for(const b of this.preyGrid.query(p.position.x,p.position.y,65))if(b.defenseTarget===p&&b.defenseEligible()&&Math.hypot(b.position.x-p.position.x,b.position.y-p.position.y)<=65&&!env.blocked(b.position,p.position))allies++;
       if(allies<3)continue;
       a.nextDefenseHit=t+.8;a.energy-=2;a.stamina=Math.max(0,a.stamina-.22);
-      p.health-= (3+4*a.dna.boldness)*a.vitality;p.lastInjury=t;
+      const damage=(3+4*a.defenseCourage())*a.vitality*a.defenseStrength();p.health-=damage;p.lastInjury=t;p.learnDefense(a,damage);
       p.defenders.set(a.agentId,t);this.combat.defenseHits++;
-      a.defenseHits=(a.defenseHits||0)+1;
+      a.defenseHits=(a.defenseHits||0)+1;a.defenseExperience=Math.min(10,(a.defenseExperience||0)+a.dna.learningRate);
       if(p.health<=0){
-        const participants=[...p.defenders.values()].filter(at=>t-at<12).length;
+        const contributors=[...p.defenders.entries()].filter(([,at])=>t-at<12).map(([id])=>id);
+        const participants=contributors.length;
+        for(const id of contributors){const survivor=this.genealogy.get(id)?.agent;if(survivor&&!survivor.removed){survivor.defenseVictories=(survivor.defenseVictories||0)+1;survivor.remember(p.position.x,p.position.y,'danger');}}
+
         this.recordDeath('predator','defense',p);p.die(this.predators);this.combat.defenseKills++;
         uiManager.showWarning('PREY GROUP OVERPOWERED A PREDATOR',{kind:'defense',species:'prey',amount:participants});
       }
