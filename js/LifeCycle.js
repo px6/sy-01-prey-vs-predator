@@ -128,7 +128,7 @@ class LifeCycle {
       for(const c of a.dependentChildren){
         this.teach(a,c);
         if(a.energy>(a instanceof Predator?58:70)&&c.energy<75&&Math.hypot(a.position.x-c.position.x,a.position.y-c.position.y)<35&&!simulation.environment.blocked(a.position,c.position)){
-          const amount=Math.min(a instanceof Predator?7:4,a.energy-(a instanceof Predator?58:70),75-c.energy);a.energy-=amount;c.energy+=amount;a.nutritionProvided+=amount;c.nutritionReceived+=amount;
+          const amount=Math.min(a instanceof Predator?7:4,a.energy-(a instanceof Predator?58:70),75-c.energy);a.energy-=amount;c.energy+=amount;a.nutritionProvided+=amount;c.nutritionReceived+=amount;a.rewardSkill('Guardian',amount*.08);
 
         }
       }
@@ -156,6 +156,7 @@ class LifeCycle {
         if(v>score){best=p;score=v;}
       }
       a.explorationTarget=best;a.nextExplore=t+1.5+random(1.5);
+      if(!a.memory.some(m=>m.kind==='visited'&&Math.hypot(m.x-a.position.x,m.y-a.position.y)<20))a.rewardSkill('Explorer',.25);
       a.remember(a.position.x,a.position.y,'visited',1);
     }
     const p=a.explorationTarget;

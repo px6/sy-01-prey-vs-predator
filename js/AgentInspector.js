@@ -202,7 +202,7 @@ class AgentInspector {
     const pregnancy=a.pregnancy?Math.max(0,a.pregnancy.due-t).toFixed(1)+'s remaining':'None';
     return {
       name:a.name||'Agent',
-      meta:[a instanceof Prey?'PREY':'PREDATOR',a.sex==='F'?'FEMALE':'MALE',a.lifeStage,'G'+a.generation,...(a.defenseVictories?['DEFENDER']:[]),...(alive?[]:['DECEASED'])].join(' · ').toUpperCase(),
+      meta:[a instanceof Prey?'PREY':'PREDATOR',a.sex==='F'?'FEMALE':'MALE',a.lifeStage,'G'+a.generation,...(a.defenseVictories?['DEFENDER']:[]),...(a.specialization&&a.specialization!=='Defender'?[a.specialization]:[]),...(alive?[]:['DECEASED'])].join(' · ').toUpperCase(),
       quick:[['Health',energy(a.health)],['Energy',energy(a.energy)],['Stress',pct(a.stress)]],
       behavior:a.behavior+' · Age '+age.toFixed(1)+'s',
       pregnancy:a.pregnancy?'Pregnant · '+pregnancy:'',
@@ -214,7 +214,7 @@ class AgentInspector {
         ['Motivations',[['Current priority',a.motivation||'Exploring'],...['safety','food','reproduction','rest','exploration','family','social','shelter'].map(k=>[k[0].toUpperCase()+k.slice(1),Math.round((a.utilityScores?.[k]||0)*100)+'/100'])]],
         ['Environment',[['Local cover',Math.round((a.cover||0)*100)+'%'],['Shelter preference',number(a.shelterPreference||0)],['Object preference',number(a.objectPreference||0)],['Object goal',a.objectIntent?'Repositioning':'None']]],
         ['Community',[['Group',a.communityId?((a instanceof Prey?'Herd ':'Pack ')+a.communityId):'Independent'],['Members',a.communitySize||1],['Reciprocal bonds',a.communityPeers?.filter(p=>a.hasBond?.(p)).length||0],['Trusted alerts',a.sharedAlerts||0],['Defensive hits',a.defenseHits||0],['Defense victories',a.defenseVictories||0],['Defense strength',number(a.defenseStrength?.()??1)+'×'],['Learned courage',number(a.defenseCourage?.()??a.dna.boldness)],['Cooperative pursuits',a.cooperativeHunts||0],['Local influence',a.socialLeader?.removed?'Independent':a.socialLeader?.name||'Independent'],['Nearby rival agents',a.localCompetition||0],['Shared shelter',a.sharedShelter?'Known':'Unknown'],['Lessons learned',a.culturalLessons||0],['Lessons taught',a.lessonsTaught||0],['Home area',a.territory?Math.round(a.territory.x)+', '+Math.round(a.territory.y):'Unknown']]],
-        ['Learning',[['Experience',pct(a.experience)],['Learning scores',a.learning.map(v=>number(v)).join(' / ')],['Impacts',a.collisions],['Object contacts',a.objectInteractions],['Memory',a.memory.length+' locations'],['Familiar agents',a.contacts.size],['Nearby',a.nearby],['Social learning',a.knowledgeShared]]]
+        ['Learning',[['Specialization',a.specialization||'Generalist'],['Skill scores',Object.entries(a.skills||{}).map(([k,v])=>k+' '+Math.round(v*100)+'%').join(' / ')||'None'],['Experience',pct(a.experience)],['Learning scores',a.learning.map(v=>number(v)).join(' / ')],['Impacts',a.collisions],['Object contacts',a.objectInteractions],['Memory',a.memory.length+' locations'],['Familiar agents',a.contacts.size],['Nearby',a.nearby],['Social learning',a.knowledgeShared]]]
       ]
     };
   }

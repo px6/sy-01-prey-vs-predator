@@ -213,7 +213,7 @@ class Simulation {
   archiveGenealogy(a,cause=null){
     const r=this.genealogy?.get(a.agentId);if(!r)return;
     r.death=this.timer;r.cause=cause||r.cause||'Unknown';r.agent=null;
-    r.age=Math.max(0,this.timer-a.birthTime-(a.agingDelay||0));r.defenseVictories=a.defenseVictories||0;
+    r.age=Math.max(0,this.timer-a.birthTime-(a.agingDelay||0));r.defenseVictories=a.defenseVictories||0;r.specialization=a.specialization||null;r.skills={...a.skills};
     r.traits=Object.fromEntries(['speed','size','sense','curiosity','boldness','sociability','efficiency','longevity','pigment','strength'].map(k=>[k,a.dna[k]]));
   }
   familyTree(id){
@@ -228,7 +228,7 @@ class Simulation {
     return {seed:values[0],prey:values[1],predators:values[2]};
   }
   exportResearch(){
-    return {schema:1,version:'v2-alpha.15',setup:JSON.parse(JSON.stringify(this.runSetup||{})),time:this.timer,final:{prey:this.prey.length,predators:this.predators.length},config:JSON.parse(JSON.stringify(Config.sim)),births:{...this.ecology.births},matured:{...this.ecology.matured},juvenileDeaths:{...this.ecology.juvenileDeaths},mortality:JSON.parse(JSON.stringify(this.mortality)),introductions:{...this.ecology.introductions},history:this.ecology.reportHistory.map(r=>({...r})),genealogy:this.exportGenealogy(),agents:[...this.prey,...this.predators].map(a=>({id:a.agentId,name:a.name,species:a instanceof Prey?'prey':'predator',sex:a.sex,generation:a.generation,x:a.position.x,y:a.position.y,stage:a.lifeStage,behavior:a.behavior,community:a.communityId??null,...Object.fromEntries(BiologicalState.fields.map(k=>[k,a[k]??null]))}))};
+    return {schema:1,version:'v2-alpha.15',setup:JSON.parse(JSON.stringify(this.runSetup||{})),time:this.timer,final:{prey:this.prey.length,predators:this.predators.length},config:JSON.parse(JSON.stringify(Config.sim)),births:{...this.ecology.births},matured:{...this.ecology.matured},juvenileDeaths:{...this.ecology.juvenileDeaths},mortality:JSON.parse(JSON.stringify(this.mortality)),introductions:{...this.ecology.introductions},history:this.ecology.reportHistory.map(r=>({...r})),genealogy:this.exportGenealogy(),agents:[...this.prey,...this.predators].map(a=>({id:a.agentId,name:a.name,species:a instanceof Prey?'prey':'predator',sex:a.sex,generation:a.generation,x:a.position.x,y:a.position.y,stage:a.lifeStage,behavior:a.behavior,specialization:a.specialization||null,skills:{...a.skills},community:a.communityId??null,...Object.fromEntries(BiologicalState.fields.map(k=>[k,a[k]??null]))}))};
   }
   static researchCSV(data,format){
     const escape=v=>{if(v===null||v===undefined)return '';const s=typeof v==='object'?JSON.stringify(v):String(v);return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
@@ -238,7 +238,7 @@ class Simulation {
     }else if(format==='genealogy'){
       rows=data.genealogy;fields=['id','name','species','sex','generation','born','entered','parents','children','mutations','lineage','death','cause','age','traits'];
     }else if(format==='agents'){
-      rows=data.agents;fields=['id','name','species','sex','generation','x','y','stage','behavior','community',...BiologicalState.fields];
+      rows=data.agents;fields=['id','name','species','sex','generation','x','y','stage','behavior','specialization','skills','community',...BiologicalState.fields];
     }else throw Error('Unknown export format');
     return [fields.join(','),...rows.map(r=>fields.map(k=>escape(r[k])).join(','))].join('\r\n')+'\r\n';
   }
@@ -381,7 +381,7 @@ class Simulation {
       if(p.health<=0){
         const contributors=[...p.defenders.entries()].filter(([,at])=>t-at<12).map(([id])=>id);
         const participants=contributors.length;
-        for(const id of contributors){const survivor=this.genealogy.get(id)?.agent;if(survivor&&!survivor.removed){survivor.defenseVictories=(survivor.defenseVictories||0)+1;survivor.remember(p.position.x,p.position.y,'danger');}}
+        for(const id of contributors){const survivor=this.genealogy.get(id)?.agent;if(survivor&&!survivor.removed){survivor.defenseVictories=(survivor.defenseVictories||0)+1;survivor.rewardSkill('Defender',1.5);survivor.remember(p.position.x,p.position.y,'danger');}}
 
         this.recordDeath('predator','defense',p);p.die(this.predators);this.combat.defenseKills++;
         uiManager.showWarning('PREY GROUP OVERPOWERED A PREDATOR',{kind:'defense',species:'prey',amount:participants});

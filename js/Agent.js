@@ -113,6 +113,7 @@ class Agent {
     if(t>=(this.nextPurposefulObject??0)){
       this.nextPurposefulObject=t+3+(this.agentId%5)*.2;
       if(this.objectIntent){const trial=this.objectIntent,benefit=env.coverAt(this.shelterTarget)-trial.cover;
+        if(benefit>0)this.rewardSkill('Builder',benefit);
         this.objectPreference=Math.max(-.5,Math.min(.5,(this.objectPreference||0)+this.dna.learningRate*(benefit-(this.objectPreference||0))));}
       this.objectIntent=null;
       if(this.dna.curiosity+(this.objectPreference||0)>.55){const plan=env.objectPlan(this);if(plan)this.objectIntent={...plan,cover:env.coverAt(this.shelterTarget)};}
@@ -126,7 +127,26 @@ class Agent {
     this.applyForce(createVector(behind.x-this.position.x,behind.y-this.position.y).setMag(this.speed*.45).sub(this.velocity).limit(.25));
     return true;
   }
+  // Learned roles summarize rewarded activity, not inherited or assigned classes.
+  rewardSkill(role,amount){
+    if(!(amount>0))return;
+    this.skills||={};this.skills[role]=Math.min(1,(this.skills[role]||0)+amount*this.dna.learningRate*(1-(this.skills[role]||0)));
+  }
+  updateSpecialization(){
+    const t=simulation.timer;
+    if(t<(this.nextSpecialization||0))return;
+    this.nextSpecialization=t+2;
+    const skills=this.skills||{};
+    for(const k of Object.keys(skills))skills[k]*=.98;
+    const ranked=Object.entries(skills).sort((a,b)=>b[1]-a[1]);
+    const best=ranked[0];
+    if(!best||best[1]<.12){this.specialization=null;return;}
+    if(!this.specialization||best[1]>(skills[this.specialization]||0)+.06)this.specialization=best[0];
+  }
   chooseMotivation(scores,allowed){
+    const roles={Gatherer:'food',Hunter:'food',Guardian:'family',Explorer:'exploration',Scout:'social',Builder:'shelter'};
+    const motive=roles[this.specialization];
+    if(motive&&allowed.includes(motive)&&scores[motive]>0)scores[motive]=Math.min(1,scores[motive]+.12*(this.skills?.[this.specialization]||0));
     let best=allowed[0],value=-Infinity;
     for(const k of allowed){const v=(scores[k]||0)+(this.motivation===k?.07:0);if(v>value){best=k;value=v;}}
     this.motivation=best;return best;
@@ -189,7 +209,7 @@ class Agent {
       // Share a recent observation, not another agent's live internal knowledge.
       for(const peer of this.communityPeers){
         const m=peer.memory.find(m=>['danger','shelter','food','hunt'].includes(m.kind)&&t-m.time<12&& !this.memory.some(n=>n.kind===m.kind&&Math.hypot(n.x-m.x,n.y-m.y)<20&&n.time>=m.time));
-        if(m){this.remember(m.x,m.y,m.kind,m.value*.8);const copy=this.memory.find(n=>n.kind===m.kind&&Math.hypot(n.x-m.x,n.y-m.y)<20);if(copy)copy.time=m.time;this.knowledgeShared++;break;}
+        if(m){this.remember(m.x,m.y,m.kind,m.value*.8);const copy=this.memory.find(n=>n.kind===m.kind&&Math.hypot(n.x-m.x,n.y-m.y)<20);if(copy)copy.time=m.time;this.knowledgeShared++;this.rewardSkill('Scout',.25);break;}
       }
       // A slow-moving estimate of the area repeatedly occupied by familiar peers.
       if(!this.territory)this.territory={x:this.position.x,y:this.position.y};
@@ -309,6 +329,7 @@ class Agent {
   }
 
   update() {
+    this.updateSpecialization();
     this.learn();
     this.socialStep();
     this.objectStep();

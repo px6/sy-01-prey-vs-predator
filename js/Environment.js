@@ -129,7 +129,7 @@ class Environment {
     const distance=Math.hypot(dx,dy);
     if(distance<=contact+1.5){
       const consumed=Math.min(p.amount,18/60,Math.max(0,(100-a.energy)/2));
-      p.amount-=consumed;a.energy+=consumed*2;
+      p.amount-=consumed;a.energy+=consumed*2;a.rewardSkill('Gatherer',consumed*.12);
       if(consumed>0&&simulation.timer>=(a.nextFoodMemory||0)){a.remember(p.x,p.y,'food',consumed);a.nextFoodMemory=simulation.timer+.6;}
       a.velocity.mult(0);a.acceleration.mult(0);a.behavior='Feeding';a.feedingOn=p;return true;
     }

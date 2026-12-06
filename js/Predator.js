@@ -191,7 +191,7 @@ class Predator extends Agent {
     soundManager.playEat();
     this.lastMealTime = simulation.timer;
     this.recentPreyDeaths.push({t:simulation.timer,x:victim.position.x,y:victim.position.y});if(this.recentPreyDeaths.length>8)this.recentPreyDeaths.shift();
-    this.huntCount++;this.huntTarget=null;this.huntProgress=null;
+    this.rewardSkill('Hunter',.7);this.huntCount++;this.huntTarget=null;this.huntProgress=null;
     // add to history
     this.huntHistory.push(simulation.timer);
     // keep only last 5 (eventho we filter by time anyway)
