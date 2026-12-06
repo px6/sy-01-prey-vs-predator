@@ -228,13 +228,15 @@ class Simulation {
     return {seed:values[0],prey:values[1],predators:values[2]};
   }
   exportResearch(){
-    return {schema:1,version:'v2-alpha.15',setup:JSON.parse(JSON.stringify(this.runSetup||{})),time:this.timer,final:{prey:this.prey.length,predators:this.predators.length},config:JSON.parse(JSON.stringify(Config.sim)),births:{...this.ecology.births},matured:{...this.ecology.matured},juvenileDeaths:{...this.ecology.juvenileDeaths},mortality:JSON.parse(JSON.stringify(this.mortality)),introductions:{...this.ecology.introductions},history:this.ecology.reportHistory.map(r=>({...r})),genealogy:this.exportGenealogy(),agents:[...this.prey,...this.predators].map(a=>({id:a.agentId,name:a.name,species:a instanceof Prey?'prey':'predator',sex:a.sex,generation:a.generation,x:a.position.x,y:a.position.y,stage:a.lifeStage,behavior:a.behavior,specialization:a.specialization||null,skills:{...a.skills},community:a.communityId??null,...Object.fromEntries(BiologicalState.fields.map(k=>[k,a[k]??null]))}))};
+    return {schema:1,version:'v2-alpha.21',setup:JSON.parse(JSON.stringify(this.runSetup||{})),time:this.timer,final:{prey:this.prey.length,predators:this.predators.length},config:JSON.parse(JSON.stringify(Config.sim)),births:{...this.ecology.births},matured:{...this.ecology.matured},juvenileDeaths:{...this.ecology.juvenileDeaths},mortality:JSON.parse(JSON.stringify(this.mortality)),introductions:{...this.ecology.introductions},history:this.ecology.reportHistory.map(r=>({...r})),genetics:JSON.parse(JSON.stringify(this.ecology.geneticHistory)),genealogy:this.exportGenealogy(),agents:[...this.prey,...this.predators].map(a=>({id:a.agentId,name:a.name,species:a instanceof Prey?'prey':'predator',sex:a.sex,generation:a.generation,x:a.position.x,y:a.position.y,stage:a.lifeStage,behavior:a.behavior,specialization:a.specialization||null,skills:{...a.skills},community:a.communityId??null,...Object.fromEntries(BiologicalState.fields.map(k=>[k,a[k]??null]))}))};
   }
   static researchCSV(data,format){
     const escape=v=>{if(v===null||v===undefined)return '';const s=typeof v==='object'?JSON.stringify(v):String(v);return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
     let rows,fields;
     if(format==='history'){
       rows=data.history;fields=['t','p','h','food','gen','birthP','birthH','matureP','matureH','juvenileDeathP','juvenileDeathH','kills','deathH','K','referenceP','referenceH'];
+    }else if(format==='genetics'){
+      fields=['t','species','population','diversity','regionalDivergence','clusters','traits'];rows=data.genetics.flatMap(r=>['prey','predators'].map(species=>({t:r.t,species,...r[species],clusters:r[species].clusters.length})));
     }else if(format==='genealogy'){
       rows=data.genealogy;fields=['id','name','species','sex','generation','born','entered','parents','children','mutations','lineage','death','cause','age','traits'];
     }else if(format==='agents'){

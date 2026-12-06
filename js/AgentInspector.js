@@ -3,7 +3,7 @@ class AgentInspector {
   constructor() {
     this.enabled=false; this.selected=null; this.hovered=null;
     this.panel=document.createElement('section');this.panel.className='sy-inspector';
-    this.panel.style.cssText='position:fixed;top:24px;left:50%;transform:translateX(-50%);z-index:125;display:none;pointer-events:auto;';
+    this.panel.style.cssText='position:fixed;z-index:125;display:none;pointer-events:auto;';
     this.panel.addEventListener('pointerenter',()=>{this.pointerInPanel=true;});
     this.panel.addEventListener('pointerleave',()=>{this.pointerInPanel=false;});
     this.panel.addEventListener('click',e=>{
@@ -24,6 +24,7 @@ class AgentInspector {
     this.button.className='control-btn';
     this.button.addEventListener('click',()=>{try{soundManager.playClick();}catch(e){console.warn(e);}this.enabled=!this.enabled;this.familyId=null;this.detailsOpen=false;if(this.enabled&&uiManager.touchBar){uiManager.touchMode=null;for(const b of uiManager.touchBar.elt.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed','false');uiManager.touchBar.elt.dataset.hint='TAP AN AGENT TO INSPECT';}else if(uiManager.touchBar)uiManager.touchBar.elt.dataset.hint='SELECT A SPECIES';this.selected=null;this.hovered=null;this.button.setAttribute('aria-pressed',String(this.enabled));if(!this.enabled)this.panel.style.display='none';if(simulation.isPaused)redraw();});
     const controls=document.getElementById('btn-theme').parentElement;controls.insertBefore(this.button,controls.querySelector('.sy-touch-about'));
+    window.addEventListener('resize',()=>{if(this.active())this.fitPanel();});
     this.lastRender=0;
     this.clickPulse=null;this.pulseFrame=0;
   }
@@ -79,20 +80,20 @@ class AgentInspector {
       if(mobileControls()){this.panel.style.display='none';return;}
       this.resetAnchor();
       const theme=Config.theme[Config.theme.current];
-      this.panel.style.background=theme.background;this.panel.style.color=theme.text;this.panel.style.display='block';
+      this.panel.style.background=theme.background+'eb';this.panel.style.color=theme.text;this.panel.style.display='block';
       if(force||performance.now()-this.lastRender>=150){this.lastRender=performance.now();this.viewAgent=null;this.panel.textContent='POPULATION · '+simulation.prey.length+' prey / '+simulation.predators.length+' predators · Select an agent';}
       return;
     }
     const alive=!a.removed;
     if(alive){push();noFill();stroke(Config.theme[Config.theme.current].text);strokeWeight(1);ellipse(a.position.x,a.position.y,(a.size+12)*this.outlineScale(a));pop();}
-    if(!force && performance.now()-this.lastRender<150){if(!mobileControls())this.positionNear(a,canvas);return;}
+    if(!force && performance.now()-this.lastRender<150)return;
     this.lastRender=performance.now();
     const theme=Config.theme[Config.theme.current];
-    this.panel.style.background=theme.background;
+    this.panel.style.background=theme.background+'eb';
     this.panel.style.color=theme.text;
     this.panel.style.display='block';
     this.renderProfile(a,alive);
-    if(mobileControls())this.fitPanel();else this.positionNear(a,canvas,true);
+    this.fitPanel();
   }
 
   openFamily(id){
@@ -102,7 +103,7 @@ class AgentInspector {
   renderFamily(){
     const tree=simulation.familyTree(this.familyId);if(!tree)return;
     const r=tree.record,theme=Config.theme[Config.theme.current];
-    this.panel.style.background=theme.background;this.panel.style.color=theme.text;this.panel.style.display='block';
+    this.panel.style.background=theme.background+'eb';this.panel.style.color=theme.text;this.panel.style.display='block';
     const signature=JSON.stringify([r.id,...[tree.parents,tree.grandparents,tree.children,[r]].flat().map(x=>[x.id,x.death,x.cause])]);
     if(this.familySignature===signature)return;
     this.familySignature=signature;this.viewAgent=null;
@@ -124,73 +125,30 @@ class AgentInspector {
     body.append(group('GRANDPARENTS',tree.grandparents),group('PARENTS',tree.parents),el('div','sy-family-connector','│'),node(r,true),el('div','sy-family-connector','│'),group('OFFSPRING · '+tree.children.length,tree.children));
     if(r.death!==null)body.append(el('div','sy-inspector-label','Death: '+r.cause+' · '+r.death.toFixed(1)+'s'));
     this.panel.replaceChildren(nav,heading,body);this.panel.classList.add('expanded');this.panel.scrollTop=0;
-    if(mobileControls())this.fitPanel();else this.resetAnchor();
+    this.fitPanel();
   }
 
-  resetAnchor(){
-    this.panel.classList.remove('sy-inspector-anchored');
-    this.panel.style.left='50%';this.panel.style.top='24px';this.panel.style.transform='translateX(-50%)';
-    this.anchorSide=null;this.anchorGeometry=null;
-  }
-  static choosePlacement(anchor,size,viewport,obstacles=[],previous=null){
-    const margin=10,gap=anchor.r+12,w=Math.min(size.w,Math.max(1,viewport.w-2*margin)),h=Math.min(size.h,Math.max(1,viewport.h-2*margin));
-    const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
-    const candidates=[['right',anchor.x+gap,anchor.y-h*.25],['left',anchor.x-gap-w,anchor.y-h*.25],['below',anchor.x-w*.5,anchor.y+gap],['above',anchor.x-w*.5,anchor.y-gap-h]];
-    const overlap=(a,b)=>Math.max(0,Math.min(a.x+a.w,b.right)-Math.max(a.x,b.left))*Math.max(0,Math.min(a.y+a.h,b.bottom)-Math.max(a.y,b.top));
-    const safeAgent={left:anchor.x-gap,top:anchor.y-gap,right:anchor.x+gap,bottom:anchor.y+gap};
-    let best=null;
-    for(const [side,x,y] of candidates){
-      // Try alignment at the agent and at neighboring component boundaries.
-      const options=[[x,y]];
-      for(const o of obstacles){
-        if(side==='left'||side==='right')options.push([x,o.top-h-8],[x,o.bottom+8]);
-        else options.push([o.left-w-8,y],[o.right+8,y]);
-      }
-      for(const [cx,cy] of options){
-        const p={side,x:clamp(cx,margin,viewport.w-w-margin),y:clamp(cy,margin,viewport.h-h-margin),w,h};
-        const dx=Math.max(p.x-anchor.x,anchor.x-(p.x+w),0),dy=Math.max(p.y-anchor.y,anchor.y-(p.y+h),0);
-        const area=obstacles.reduce((n,o)=>n+overlap(p,o),0);
-        const score=area*20+overlap(p,safeAgent)*80+Math.hypot(dx,dy)+Math.hypot(p.x-x,p.y-y)*.15+(previous&&side!==previous?24:0);
-        if(!best||score<best.score)best={...p,score};
-      }
+  resetAnchor(){this.fitPanel();}
+  static dockLayout(viewport,mobile,hudBottom=0,barTop=0,footerTop=0,controlsRight=0){
+    const w=viewport.w,h=viewport.h;
+    if(mobile){
+      const bottom=Math.max(12,h-(barTop||h-150)+12),available=h-bottom-Math.max(8,hudBottom+8);
+      return {right:12,bottom,width:Math.min(460,w-24),height:Math.max(100,Math.min(h*.60,available))};
     }
-    return best;
-  }
-  positionNear(a,canvas,refresh=false){
-    if(!canvas)return;
-    const wasAnchored=this.panel.classList.contains('sy-inspector-anchored');
-    this.panel.classList.add('sy-inspector-anchored');
-    this.panel.style.transform='none';
-    this.panel.style.removeProperty('--inspector-available');
-    const now=performance.now(),g=this.anchorGeometry;
-    if(refresh||!g||now-g.time>200||!wasAnchored){
-      const rect=canvas.getBoundingClientRect();
-      const bounds=[];
-      for(const node of document.querySelectorAll('#sy-stats-card,.settings-panel.active,.settings-trigger,.controls-container,.sy-desktop-guide,.sy-desktop-footer,.sy-toast')){
-        const r=node.getBoundingClientRect(),style=getComputedStyle(node);
-        if(r.width>0&&r.height>0&&style.display!=='none'&&style.visibility!=='hidden'&&Number(style.opacity)>0)bounds.push({left:r.left-6,top:r.top-6,right:r.right+6,bottom:r.bottom+6});
-      }
-      this.anchorGeometry={time:now,rect,bounds,w:this.panel.offsetWidth,h:this.panel.offsetHeight,viewport:{w:window.innerWidth,h:window.innerHeight}};
-    }
-    // A user interacting with a locked profile should not have its controls move under the pointer.
-    if(this.pointerInPanel&&wasAnchored&&!refresh)return;
-    const info=this.anchorGeometry,rect=info.rect;
-    const anchor={x:rect.left+a.position.x*rect.width/width,y:rect.top+a.position.y*rect.height/height,r:(a.size+12)*.5*Math.max(rect.width/width,rect.height/height)};
-    const pos=AgentInspector.choosePlacement(anchor,{w:info.w,h:info.h},info.viewport,info.bounds,this.anchorSide);
-    if(!pos)return;
-    this.anchorSide=pos.side;
-    this.panel.style.left=Math.round(pos.x)+'px';this.panel.style.top=Math.round(pos.y)+'px';
+    const bottom=Math.max(24,h-(footerTop||h-92)+12);
+    const width=Math.max(260,Math.min(560,w-48));
+    return {right:24,bottom,width,height:Math.max(100,Math.min(h*.72,h-bottom-80))};
   }
   fitPanel(){
-    // Prefer a separate vertical region on narrow screens, rather than covering the HUD.
-    if(!mobileControls()){this.panel.style.removeProperty('--inspector-available');return;}
-    this.resetAnchor();
-    const hud=document.getElementById('sy-stats-card'),bar=uiManager?.touchBar?.elt;
-    const top=Math.max(8,hud?.getBoundingClientRect().bottom||0)+8;
-    const bottom=(bar?.getBoundingClientRect().top||window.innerHeight-126)-20;
-    this.panel.style.setProperty('--inspector-available',Math.max(0,bottom-top)+'px');
-    // On very short viewports, a foreground panel is preferable to an unusably short card.
-    this.panel.classList.toggle('sy-inspector-tight',bottom-top<180);
+    const mobile=mobileControls(),rect=node=>node?.getBoundingClientRect();
+    const hud=rect(document.getElementById('sy-stats-card')),bar=rect(uiManager?.touchBar?.elt),footer=rect(document.querySelector('.sy-desktop-footer'));
+    const layout=AgentInspector.dockLayout({w:window.innerWidth,h:window.innerHeight},mobile,hud?.bottom,bar?.height?bar.top:0,footer?.height?footer.top:0);
+    this.panel.classList.remove('sy-inspector-anchored');
+    this.panel.classList.toggle('sy-inspector-docked-mobile',mobile);
+    this.panel.style.setProperty('--dock-right',layout.right+'px');
+    this.panel.style.setProperty('--dock-bottom',layout.bottom+'px');
+    this.panel.style.setProperty('--dock-width',layout.width+'px');
+    this.panel.style.setProperty('--dock-height',layout.height+'px');
   }
 
   profile(a,alive){

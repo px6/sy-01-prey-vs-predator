@@ -179,7 +179,7 @@ class UIManager {
       </div>
       <div style="border-top:1px solid #8883;padding-top:8px;font-size:9px;letter-spacing:.6px">POPULATION HISTORY · 10 MIN</div>
       <svg id="ecology-chart" viewBox="0 0 160 55" width="160" height="55" style="display:block;overflow:visible"><path id="eco-prey" fill="none" stroke-width="1.5"/><path id="eco-pred" fill="none" stroke-width="1.5"/></svg>
-      <div id="eco-info" style="font-size:9px;opacity:.7"></div>
+      <div id="eco-info" style="font-size:9px;opacity:.7"></div><div id="eco-genetics" style="font-size:9px;opacity:.7;margin-top:5px"></div>
     `);
     this.statsCard.class('stats-card pointer-events-auto');
     this.statsCard.parent(this.uiContainer);
@@ -383,7 +383,7 @@ class UIManager {
     if(wasRunning){simulation.isPaused=true;try{soundManager.pause();}catch(e){}}
     const theme=Config.theme[Config.theme.current],el=document.createElement('div');el.id='sy-restart-confirm';el.className='sy-research-overlay';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');
     el.style.setProperty('--research-bg',theme.background);el.style.setProperty('--research-fg',theme.text);
-    el.innerHTML='<section><h2>RESEARCH</h2><p>Start a seeded experiment using current simulation settings. This replaces the current run.</p><form><label>Seed<input name="seed" type="number" min="0" max="4294967295" step="1" required></label><label>Initial prey<input name="prey" type="number" min="0" max="800" step="1" required></label><label>Initial predators<input name="predators" type="number" min="0" max="200" step="1" required></label><small>Same seed, viewport, parameters and interventions are required for reproduction.</small><div role="status" data-error></div><button type="submit">START EXPERIMENT</button></form><div class="sy-research-exports"><h3>EXPORT CURRENT RUN</h3><button data-export="json">COMPLETE DATA · JSON</button><button data-export="history">POPULATION HISTORY · CSV</button><button data-export="genealogy">GENEALOGY · CSV</button><button data-export="agents">LIVING AGENTS · CSV</button></div><button data-close>CLOSE</button></section>';
+    el.innerHTML='<section><h2>RESEARCH</h2><p>Start a seeded experiment using current simulation settings. This replaces the current run.</p><form><label>Seed<input name="seed" type="number" min="0" max="4294967295" step="1" required></label><label>Initial prey<input name="prey" type="number" min="0" max="800" step="1" required></label><label>Initial predators<input name="predators" type="number" min="0" max="200" step="1" required></label><small>Same seed, viewport, parameters and interventions are required for reproduction.</small><div role="status" data-error></div><button type="submit">START EXPERIMENT</button></form><div class="sy-research-exports"><h3>EXPORT CURRENT RUN</h3><button data-export="json">COMPLETE DATA · JSON</button><button data-export="history">POPULATION HISTORY · CSV</button><button data-export="genealogy">GENEALOGY · CSV</button><button data-export="agents">LIVING AGENTS · CSV</button><button data-export="genetics">GENETIC DIVERSITY · CSV</button></div><button data-close>CLOSE</button></section>';
     document.body.appendChild(el);
     const form=el.querySelector('form'),setup=simulation.runSetup||{};
     form.elements.seed.value=setup.seed??Math.floor(Math.random()*4294967296);
@@ -665,6 +665,7 @@ class UIManager {
       el.setAttribute('d',history.map((r,i)=>(i?'L':'M')+((r.t-start)/span*160).toFixed(1)+' '+(54-r[key]/peak*52).toFixed(1)).join(' '));
     }
     const info=document.getElementById('eco-info');if(info)info.textContent='FOOD '+Math.round(last.food*100)+'% · KILLS '+last.kills;
+    const genetics=simulation.ecology.geneticHistory.at(-1),node=document.getElementById('eco-genetics');if(node&&genetics)node.textContent='GENETIC DIVERSITY · PREY '+(genetics.prey.diversity*100).toFixed(1)+'% / PRED '+(genetics.predators.diversity*100).toFixed(1)+'%';
   }
 
   renderReportLayout(){

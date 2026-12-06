@@ -1,6 +1,6 @@
 // Observational model: does not modify any agent or population.
 class Ecology {
-  constructor(){this.history=[];this.births={prey:0,predator:0};this.matured={prey:0,predator:0};this.juvenileDeaths={prey:0,predator:0};this.introductions={prey:0,predator:0};this.next=0;this.reference=null;this.reportHistory=[];this.reportStride=1;this.nextReport=0;this.foodIntegral=0;this.foodDuration=0;}
+  constructor(){this.history=[];this.births={prey:0,predator:0};this.matured={prey:0,predator:0};this.juvenileDeaths={prey:0,predator:0};this.introductions={prey:0,predator:0};this.next=0;this.reference=null;this.reportHistory=[];this.reportStride=1;this.nextReport=0;this.foodIntegral=0;this.foodDuration=0;this.geneticHistory=[];this.nextGeneticSample=0;}
   // Experimental population feedback, not a fitted ecological law.
   // Smooth the response over 5 simulated seconds to avoid abrupt behavioral switches.
   static pressure(prey,predators){
@@ -18,8 +18,47 @@ class Ecology {
     this.balance.mode=target.mode;
     return this.balance;
   }
+  // Observational clustering only: normalized expressed traits, no breeding restrictions.
+  static genetics(list,w,h){
+    const keys=Object.keys(Agent.bounds),n=list.length;
+    const traits={},vectors=[],groups=new Map();
+    for(const k of keys){
+      const [lo,hi]=Agent.bounds[k],values=list.map(a=>a.dna[k]);
+      const mean=n?values.reduce((s,v)=>s+v,0)/n:0;
+      const variance=n?values.reduce((s,v)=>s+(v-mean)**2,0)/n:0;
+      traits[k]={mean:n?mean:null,sd:n?Math.sqrt(variance):null,normalizedSD:n?Math.sqrt(variance)/(hi-lo):null};
+    }
+    for(const a of list){
+      const v=keys.map(k=>{const [lo,hi]=Agent.bounds[k];return (a.dna[k]-lo)/(hi-lo);});
+      vectors.push(v);
+      const region=(a.position.x<w/2?'W':'E')+(a.position.y<h/2?'N':'S');
+      if(!groups.has(region))groups.set(region,[]);
+      groups.get(region).push(v);
+    }
+    const distance=(a,b)=>Math.sqrt(a.reduce((sum,v,i)=>sum+(v-b[i])**2,0)/keys.length);
+    const centroid=vs=>keys.map((_,i)=>vs.reduce((s,v)=>s+v[i],0)/vs.length);
+    // Deterministic greedy clustering, bounded by population; clusters are not taxa.
+    const clusters=[];
+    for(const v of vectors){
+      let best=null,d=.12;
+      for(const c of clusters){const dd=distance(v,c.center);if(dd<d){best=c;d=dd;}}
+      if(!best){clusters.push({size:1,center:v.slice()});continue;}
+      best.size++;
+      for(let i=0;i<keys.length;i++)best.center[i]+=(v[i]-best.center[i])/best.size;
+    }
+    const regions=[...groups].filter(([,vs])=>vs.length>=3).map(([region,vs])=>({region,size:vs.length,center:centroid(vs)}));
+    let divergence=0;
+    for(let i=0;i<regions.length;i++)for(let j=i+1;j<regions.length;j++)divergence=Math.max(divergence,distance(regions[i].center,regions[j].center));
+    return {population:n,diversity:n?keys.reduce((s,k)=>s+traits[k].normalizedSD,0)/keys.length:0,traits,clusters:clusters.sort((a,b)=>b.size-a.size).map(c=>({size:c.size,centroid:Object.fromEntries(keys.map((k,i)=>[k,c.center[i]]))})),regionalDivergence:regions.length>=2?divergence:null,regions};
+  }
+  sampleGenetics(s){
+    const row={t:s.timer,prey:Ecology.genetics(s.prey,s.environment.w,s.environment.h),predators:Ecology.genetics(s.predators,s.environment.w,s.environment.h)};
+    this.geneticHistory.push(row);if(this.geneticHistory.length>360)this.geneticHistory.shift();
+    this.nextGeneticSample=s.timer+5;
+  }
   sample(s,force=false){
     if(!force&&s.timer+1e-8<this.next)return;
+    if(s.timer>=this.nextGeneticSample||!this.geneticHistory.length)this.sampleGenetics(s);
     const p=s.prey.length,h=s.predators.length,food=s.environment.food;
     const biomass=food.reduce((n,f)=>n+f.amount,0),capacity=food.reduce((n,f)=>n+f.capacity,0);
     const K=Math.max(1,Math.min(Config.sim.prey.reproduction.cap,food.length*1.5));
