@@ -70,8 +70,9 @@ class Predator extends Agent {
         if(p.removed)continue;
         const d=(p.position.x-this.position.x)**2+(p.position.y-this.position.y)**2;
         const claimed=p.attacker&&!p.attacker.removed&&p.attacker!==this&&p.attacker.huntTarget===p;
-        if(claimed&&this.energy>=35)continue;
-        const score=d*(.65+.35*p.health/100);
+        const partner=claimed&&this.hasBond(p.attacker)&&this.energy<65&&Math.hypot(p.attacker.position.x-this.position.x,p.attacker.position.y-this.position.y)<85&&!simulation.environment.blocked(this.position,p.attacker.position);
+        if(claimed&&this.energy>=35&&!partner)continue;
+        const score=d*(.65+.35*p.health/100)*(partner?.80:1);
         if(d<this.dna.sense**2&&score<best&&!simulation.environment.blocked(this.position,p.position)){best=score;target=p;}
       }
     }
@@ -95,7 +96,10 @@ class Predator extends Agent {
     else this.stamina=Math.min(cfg.stamina.max,this.stamina+.35/60);
     // Predict a short interception instead of chasing the previous position.
     const lead=Math.min(8,d/Math.max(1,speed)*.65);
-    const desired=createVector(dx+target.velocity.x*lead,dy+target.velocity.y*lead).setMag(speed);
+    let ox=0,oy=0;
+    const partner=this.communityPeers.find(p=>this.hasBond(p)&&p.huntTarget===target&&Math.hypot(p.position.x-this.position.x,p.position.y-this.position.y)<85&&!simulation.environment.blocked(this.position,p.position));
+    if(partner&&d>reach*2){const sign=this.agentId<partner.agentId?-1:1,offset=Math.min(15,d*.2);ox=-dy/(d||1)*offset*sign;oy=dx/(d||1)*offset*sign;if(t>=(this.nextCoopHunt||0)){this.cooperativeHunts++;this.nextCoopHunt=t+1;}}
+    const desired=createVector(dx+target.velocity.x*lead+ox,dy+target.velocity.y*lead+oy).setMag(speed);
     this.applyForce(desired.sub(this.velocity).limit(.52));
   }
 

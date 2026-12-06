@@ -79,6 +79,7 @@ class Simulation {
     this.isPaused = false;
     this.resetStats();
     this.environment = new Environment(width,height);
+    this.communities=[];this.nextCommunityScan=0;this.nextCommunityId=0;
     if (typeof inspector !== "undefined" && inspector) inspector.selected = null;
     
     this.preyReproductionLocked = false;
@@ -182,6 +183,7 @@ class Simulation {
 
     this.resolveBodies();
     this.resolveHuntContacts();
+    if(this.timer>=this.nextCommunityScan){this.updateCommunities();this.nextCommunityScan=this.timer+2;}
     this.ecology.sample(this);
     // check extinction
     if (this.prey.length === 0 && this.predators.length === 0) {
@@ -194,6 +196,35 @@ class Simulation {
     if(this.timer>=(this.nextGenerationCheck||0)){this.checkGeneration();this.nextGenerationCheck=this.timer+.5;}
   }
 
+  updateCommunities(){
+    // Identify persistent reciprocal-bond components for observation only.
+    const groups=[],usedIds=new Set();
+    for(const [species,list] of [['prey',this.prey],['predator',this.predators]]){
+      const living=new Set(list.filter(a=>!a.removed)),seen=new Set();
+      for(const a of living){
+        if(seen.has(a))continue;
+        const members=[a];seen.add(a);
+        for(let i=0;i<members.length;i++){
+          const current=members[i];
+          for(const b of current.bonds.values()){
+            const peer=b.agent;
+            if(living.has(peer)&&!seen.has(peer)&&current.hasBond(peer)&&Math.hypot(current.position.x-peer.position.x,current.position.y-peer.position.y)<130){
+              seen.add(peer);members.push(peer);
+            }
+          }
+        }
+        if(members.length<2){a.communityId=null;a.communitySize=1;continue;}
+        const counts=new Map();
+        for(const m of members)if(m.communityId&&!usedIds.has(m.communityId))counts.set(m.communityId,(counts.get(m.communityId)||0)+1);
+        const id=[...counts.entries()].sort((a,b)=>b[1]-a[1]||a[0]-b[0])[0]?.[0]||++this.nextCommunityId;
+        usedIds.add(id);
+        let x=0,y=0;
+        for(const m of members){m.communityId=id;m.communitySize=members.length;x+=m.position.x;y+=m.position.y;}
+        groups.push({id,species,size:members.length,x:x/members.length,y:y/members.length});
+      }
+    }
+    this.communities=groups;
+  }
   checkGeneration() {
     for(const [key,list,reward] of [['prey',this.prey,3],['predator',this.predators,2]]){
       const extinct=list.length===0;

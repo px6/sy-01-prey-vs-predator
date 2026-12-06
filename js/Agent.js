@@ -33,6 +33,7 @@ class Agent {
     this.offspring = 0;
     this.memory = [];
     this.contacts = new Map();
+    this.bonds=new Map();this.communityPeers=[];this.communityId=null;this.communitySize=1;this.communityVector=null;this.sharedAlerts=0;this.cooperativeHunts=0;this.territory=null;
     this.socialScores = [0,0,0];
     this.socialAction = Math.floor(random(3));
     this.nextSocial = simulation.timer + random(.2,1.2);
@@ -145,6 +146,51 @@ class Agent {
     this.memory.push({x,y,kind,value,time:t});
     if(this.memory.length>12){const i=this.memory.findIndex(m=>m.kind==='visited');this.memory.splice(i<0?0:i,1);}
   }
+  // A bond is a bounded, decaying record of repeated voluntary proximity.
+  // Groups are connected components of reciprocal bonds, not assigned factions.
+  communityStep(peers){
+    const t=simulation.timer,env=simulation.environment;
+    for(const [id,b] of this.bonds){
+      if(b.agent.removed||t-b.last>45){this.bonds.delete(id);continue;}
+      b.strength=Math.max(0,b.strength-.018);
+    }
+    for(const peer of peers){
+      const d=Math.hypot(peer.position.x-this.position.x,peer.position.y-this.position.y);
+      if(d>65||peer.removed)continue;
+      const kin=this.parents.includes(peer.name)||peer.parents.includes(this.name)||this.parents.some(n=>peer.parents.includes(n));
+      const b=this.bonds.get(peer.agentId)||{agent:peer,strength:0,last:t};
+      const affinity=.45+.35*(this.dna.sociability+peer.dna.sociability)/2+(kin?.2:0);
+      b.strength=Math.min(1,b.strength+.15*affinity);b.last=t;
+      this.bonds.set(peer.agentId,b);
+    }
+    if(this.bonds.size>16){const ranked=[...this.bonds.entries()].sort((a,b)=>b[1].strength-a[1].strength);this.bonds=new Map(ranked.slice(0,16));}
+    this.communityPeers=peers.filter(p=>this.hasBond(p));
+    if(this.communityPeers.length){
+      // Share a recent observation, not another agent's live internal knowledge.
+      for(const peer of this.communityPeers){
+        const m=peer.memory.find(m=>['danger','shelter','food','hunt'].includes(m.kind)&&t-m.time<12&& !this.memory.some(n=>n.kind===m.kind&&Math.hypot(n.x-m.x,n.y-m.y)<20&&n.time>=m.time));
+        if(m){this.remember(m.x,m.y,m.kind,m.value*.8);const copy=this.memory.find(n=>n.kind===m.kind&&Math.hypot(n.x-m.x,n.y-m.y)<20);if(copy)copy.time=m.time;this.knowledgeShared++;break;}
+      }
+      // A slow-moving estimate of the area repeatedly occupied by familiar peers.
+      if(!this.territory)this.territory={x:this.position.x,y:this.position.y};
+      this.territory.x+=(this.position.x-this.territory.x)*.08;
+      this.territory.y+=(this.position.y-this.territory.y)*.08;
+    }
+  }
+  hasBond(peer){
+    return !!peer&&!peer.removed&&(this.bonds.get(peer.agentId)?.strength||0)>=.35&&(peer.bonds?.get(this.agentId)?.strength||0)>=.35;
+  }
+  communityMotion(){
+    if(!['Exploring','Resting','Conserving energy'].includes(this.behavior)||this.energy<65||this.stress>.45)return;
+    const env=simulation.environment,peers=this.communityPeers.filter(p=>this.hasBond(p)&&Math.hypot(p.position.x-this.position.x,p.position.y-this.position.y)<90&&!env.blocked(this.position,p.position));
+    if(!peers.length)return;
+    let dx=0,dy=0,vx=0,vy=0,n=0;
+    for(const p of peers){dx+=p.position.x-this.position.x;dy+=p.position.y-this.position.y;vx+=p.velocity.x;vy+=p.velocity.y;n++;}
+    const d=Math.hypot(dx/n,dy/n),weight=.35+.65*this.dna.sociability;
+    if(d>18)this.applyForce(createVector(dx/n,dy/n).setMag(.11*weight));
+    this.applyForce(createVector(vx/n-this.velocity.x,vy/n-this.velocity.y).limit(.07*weight));
+    if(this.motivation==='social'&&this.behavior==='Exploring')this.behavior=this instanceof Prey?'Herding':'Pack cohesion';
+  }
   socialStep(){
     const t=simulation.timer;
     if(t<this.nextSocial)return;
@@ -155,6 +201,7 @@ class Agent {
     const grid=this instanceof Prey?simulation.preyGrid:simulation.predatorGrid;
     const peers=[];for(const b of grid.query(this.position.x,this.position.y,75)){if(b!==this&&!b.removed&&(b.position.x-this.position.x)**2+(b.position.y-this.position.y)**2<75**2&&!simulation.environment.blocked(this.position,b.position)){peers.push(b);if(peers.length===8)break;}}
     this.nearby=peers.length;
+    this.communityStep(peers);
     this.memory=this.memory.filter(m=>t-m.time<75);
     for(const [id,c] of this.contacts)if(t-c.last>45)this.contacts.delete(id);
     for(const b of peers){
@@ -216,6 +263,7 @@ class Agent {
     this.socialStep();
     this.objectStep();
     this.recoverMotion();
+    this.communityMotion();
     if(this.socialVector && this.behavior==='Exploring')this.applyForce(this.socialVector);
     if(this.behavior==='Feeding'&&this.feedingOn){this.velocity.mult(0);this.acceleration.mult(0);simulation.environment?.resolve(this);return;}
     simulation.separateBody(this);

@@ -86,6 +86,17 @@ class Prey extends Agent {
       }
     }
     
+    // Trusted nearby peers can signal an observed danger; no omniscient predator coordinates.
+    if(!count&&this.energy>=35){
+      for(const peer of this.communityPeers){
+        if(!this.hasBond(peer)||peer.behavior!=='Fleeing'||Math.hypot(peer.position.x-this.position.x,peer.position.y-this.position.y)>55||simulation.environment.blocked(this.position,peer.position))continue;
+        const observed=peer.threats?.find(p=>!p.removed&&p.behavior==='Hunting'&&Math.hypot(p.position.x-peer.position.x,p.position.y-peer.position.y)<peer.dna.sense*.6&&!simulation.environment.blocked(peer.position,p.position));
+        if(!observed||Math.hypot(observed.position.x-this.position.x,observed.position.y-this.position.y)>this.dna.sense*.8)continue;
+        fleeVector.add(createVector(this.position.x-observed.position.x,this.position.y-observed.position.y).normalize().mult(.7));count++;
+        if(simulation.timer>=(this.nextSharedAlert||0)){this.sharedAlerts++;this.nextSharedAlert=simulation.timer+1;}
+        break;
+      }
+    }
     if (count > 0) {
       // strong steering behavior
       let desired = fleeVector.copy();
