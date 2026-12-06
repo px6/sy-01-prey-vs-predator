@@ -1,18 +1,12 @@
 // Lightweight uniform spatial index; rebuilt at each simulation tick.
 class SpatialGrid {
-  constructor(cellSize = 100) { this.cellSize = cellSize; this.cells = new Map(); }
+  constructor(cellSize = 100) { this.cellSize = cellSize; this.cells = new Map(); this.pool=[]; }
   key(x,y) { return x*67108864+y; }
-  rebuild(agents) {
-    this.cells.clear();
-    for (const a of agents) {
-      const k = this.key(Math.floor(a.position.x/this.cellSize),Math.floor(a.position.y/this.cellSize));
-      if (!this.cells.has(k)) this.cells.set(k,[]);
-      this.cells.get(k).push(a);
-    }
-  }
-  insert(a) {const k=this.key(Math.floor(a.position.x/this.cellSize),Math.floor(a.position.y/this.cellSize));let b=this.cells.get(k);if(!b)this.cells.set(k,b=[]);b.push(a);}
-  query(x,y,r) {
-    const out = [], s = this.cellSize;
+  clear(){for(const b of this.cells.values()){b.length=0;this.pool.push(b);}this.cells.clear();}
+  rebuild(agents,second=null){this.clear();for(const a of agents)this.insert(a);if(second)for(const a of second)this.insert(a);}
+  insert(a) {const k=this.key(Math.floor(a.position.x/this.cellSize),Math.floor(a.position.y/this.cellSize));let b=this.cells.get(k);if(!b)this.cells.set(k,b=this.pool.pop()||[]);b.push(a);}
+  query(x,y,r,out=[]) {
+    out.length=0; const s = this.cellSize;
     for(let i=Math.floor((x-r)/s);i<=Math.floor((x+r)/s);i++)
       for(let j=Math.floor((y-r)/s);j<=Math.floor((y+r)/s);j++) {
         const bucket=this.cells.get(this.key(i,j));

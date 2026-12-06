@@ -33,18 +33,18 @@ class Prey extends Agent {
     if(this.energy<76)this.hungry=true;
     else if(this.energy>=95){this.hungry=false;this.foodTarget=null;}
     const fleeing=this.flee(predators);
-    if(fleeing){this.behavior='Fleeing';if(simulation.timer>=(this.nextDangerMemory||0)){this.remember(this.position.x,this.position.y,'danger');this.nextDangerMemory=simulation.timer+.6;}}
+    LifeCycle.updateReproductiveHealth(this,fleeing||simulation.timer<(this.injurySlowUntil||0));
+    LifeCycle.pregnancyStep(this);
+    if(fleeing){LifeCycle.release(this);this.behavior='Fleeing';if(simulation.timer>=(this.nextDangerMemory||0)){this.remember(this.position.x,this.position.y,'danger');this.nextDangerMemory=simulation.timer+.6;}}
+    else if(this.energy<65){LifeCycle.release(this);simulation.environment.forage(this);}
+    else if(LifeCycle.mateStep(this)){}
     else if(this.hungry)simulation.environment.forage(this);
     const family=LifeCycle.family(this);
     if(this.behavior==='Exploring'&&!family){
       if(this.energy>65&&this.stamina<1){this.behavior='Resting';this.velocity.mult(.85);}else this.wander(.16);
     }
     super.update();
-    const cooldown= Math.max(15, Config.sim.prey.reproduction.interval-Config.sim.prey.reproduction.chance*400);
-    if(this.fertility>0 && age>Config.sim.prey.reproduction.ageThreshold && this.energy>=76 && simulation.timer-this.lastBirth>cooldown/Math.max(.35,this.fertility) && preyArray.length<Config.sim.prey.reproduction.cap){
-      const partner=this.mate(simulation.preyGrid,Config.sim.prey.reproduction.ageThreshold,76,cooldown);
-      if(partner)this.reproduce(partner);
-    }
+
   }
 
   flee(predators) {
@@ -109,15 +109,10 @@ class Prey extends Agent {
     return count>0;
   }
 
-  reproduce(partner) {
-    const child=simulation.addPrey(this.position.x,this.position.y,Agent.child(this,partner));
-    if(child){LifeCycle.connect(child,this,partner);for(const p of [this,partner]){p.energy-=23;p.lastBirth=simulation.timer;p.offspring++;}}
-  }
-
   die(preyArray) {
     let index = preyArray.indexOf(this);
     if (index > -1) {
-      this.removed=true;
+      LifeCycle.release(this);this.removed=true;
       this.deathTime=simulation.timer;
       preyArray.splice(index, 1);
       

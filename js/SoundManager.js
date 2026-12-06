@@ -148,7 +148,7 @@ class SoundManager {
     }
     
     const fps = frameRate();
-    const totalPop = (window.simulation && window.simulation.agents) ? window.simulation.agents.length : 0;
+    const totalPop = (window.simulation?.prey?.length||0)+(window.simulation?.predators?.length||0);
     
     // check thresholds
     const isLowFps = fps < Config.audio.optimization.lowFpsThreshold;
@@ -204,14 +204,8 @@ class SoundManager {
   playDespawn(totalPop) {
     if (this.isMuted) return;
 
-    // default to 15 if not set
-    const threshold = (Config.audio.despawnThreshold !== undefined) ? Config.audio.despawnThreshold : 15;
-    
-    // play if pop below threshold
-    if (totalPop < threshold) {
-        if (!this.checkStack('despawn')) return;
-        if (this.despawnSound) this.despawnSound.play();
-    }
+    if (!this.checkStack('despawn')) return;
+    if (this.despawnSound) this.despawnSound.play();
   }
 
   playKill() {
@@ -232,29 +226,7 @@ class SoundManager {
   playEat() {
     if (this.isMuted) return;
 
-    // strict population limit for feeding sounds
-    // enable nomnom only if the total population is below threshold
-    const limit = (Config.audio.optimization && Config.audio.optimization.nomnomThreshold) ? Config.audio.optimization.nomnomThreshold : 50;
-    
-    let totalPop = 0;
-    if (window.simulation && window.simulation.agents) {
-        totalPop = window.simulation.agents.length; // assuming agents array or similar
-    } else if (window.simulation) {
-        totalPop = window.simulation.prey.length + window.simulation.predators.length;
-    }
-
-    if (totalPop > limit) {
-        // trigger warning if not shown recently (debounce 4s)
-        const now = millis();
-        if (now - this.lastAudioWarningTime > 4000) {
-            if (window.uiManager && window.uiManager.showWarning) {
-                window.uiManager.showWarning("AUDIO DENSITY: FEEDING MUTED");
-            }
-            this.lastAudioWarningTime = now;
-        }
-        return;
-    }
-
+    // Keep feeding audible at high population, with the shared stack limiter.
     if (this.nomnomSounds.length > 0) {
       if (!this.checkStack('eat')) return;
       const sound = random(this.nomnomSounds);
@@ -275,7 +247,7 @@ class SoundManager {
 
   setMusicVolume(volume) {
       Config.audio.musicVolume = volume;
-      if (this.isMusicPaused) return; // respect pause
+      if (this.isMusicPaused || this.isMuted || window.simulation?.isPaused) return; // respect pause
       
       if (this.soundtrack) this.soundtrack.setVolume(volume);
       if (this.outro) this.outro.setVolume(volume);

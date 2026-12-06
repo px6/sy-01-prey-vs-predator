@@ -156,7 +156,7 @@ class Agent {
     simulation.environment?.avoid(this);
     this.velocity.add(this.acceleration);
     this.velocity.limit(this.speed * (this instanceof Prey ? Config.sim.prey.burstSpeedMultiplier : Config.sim.predator.burstSpeedMultiplier));
-    this.position.add(this.velocity);
+    if(simulation.environment)simulation.environment.moveAgent(this);else this.position.add(this.velocity);
     this.acceleration.mult(0);
     this.checkEdges();
     simulation.environment?.resolve(this);
@@ -175,8 +175,8 @@ class Agent {
     }
   }
   metabolize(base) {
-    const speed = this.velocity.mag();
-    this.energy -= (base*(.65+.35*this.vitality) + .13*speed*speed + .035*this.size + .001*this.dna.sense)/60/this.dna.efficiency;
+    const speedSq = this.velocity.x*this.velocity.x+this.velocity.y*this.velocity.y;
+    this.energy -= (base*(.65+.35*this.vitality) + .13*speedSq + .035*this.size + .001*this.dna.sense)/60/this.dna.efficiency;
     if(this.energy>65&&simulation.timer-this.lastInjury>8)this.health=Math.min(100,this.health+.10*this.vitality);
     return this.energy > 0 && this.health>0;
   }

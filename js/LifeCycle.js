@@ -7,6 +7,7 @@ class LifeCycle {
   static initialize(a,dna){
     // Founders and observer samples enter as young adults; biological offspring start at birth.
     if(!dna)a.birthTime-=a.lifespan*.30;
+    a.sex=random()<.5?'F':'M';a.stress=0;a.mateTarget=null;a.courtshipStart=null;a.pregnancy=null;a.nextMateScan=simulation.timer+random(.1,.8);a.nextFertilityCheck=0;a.effectiveFertility=0;
     a.parentAgents=[];a.dependentChildren=[];a.nextDevelopment=-Infinity;
     a.nextFamilyTransfer=0;a.explorationTarget=null;a.nextExplore=0;
     this.update(a,true);
@@ -26,9 +27,83 @@ class LifeCycle {
     a.fertility=u<.25||u>=.90?0:this.curve(u,[[.25,.65],[.40,1],[.70,.85],[.90,0]]);
     a.nextDevelopment=t+.5;
   }
+  static reproductionConfig(a){
+    const predator=a instanceof Predator,c=Config.sim;
+    return predator?{grid:simulation.predatorGrid,cap:c.predator.populationCap,count:simulation.predators.length,interval:c.predator.breedingInterval,energy:68,cost:18,gestation:8,radius:180,birthEnergy:36}:{grid:simulation.preyGrid,cap:c.prey.reproduction.cap,count:simulation.prey.length,interval:Math.max(5,c.prey.reproduction.interval-c.prey.reproduction.chance*400),energy:72,cost:22,gestation:5,radius:145,birthEnergy:44};
+  }
+  static updateReproductiveHealth(a,threat=false){
+    const t=simulation.timer;
+    a.stress=Math.max(0,Math.min(1,a.stress+(threat?.9:-.18)/60));
+    if(t<a.nextFertilityCheck)return;
+    a.nextFertilityCheck=t+.5;
+    const predator=a instanceof Predator,grid=predator?simulation.preyGrid:simulation.environment.foodGrid;
+    let supply=0;
+    for(const entry of grid.query(a.position.x,a.position.y,100)){
+      const p=predator?entry.position:entry.patch;
+      if((p.x-a.position.x)**2+(p.y-a.position.y)**2>10000)continue;
+      if(predator){if(!entry.removed)supply+=.3;}else supply+=p.amount/p.capacity*.35;
+    }
+    a.resourceAvailability=Math.min(1,supply);
+    a.effectiveFertility=a.fertility*(.65+.35*a.resourceAvailability)*Math.max(0,Math.min(1,(a.energy-45)/35))*(1-a.stress)*Math.min(1,a.health/80);
+  }
+  static ready(a){
+    const c=this.reproductionConfig(a),t=simulation.timer;
+    return !a.removed&&!a.pregnancy&&a.ageFraction>=.25&&a.fertility>0&&a.health>=60&&a.energy>=c.energy&&a.stress<.28&&a.effectiveFertility>.22&&t-a.lastBirth>=c.interval/Math.max(.5,a.effectiveFertility)&&a.dependentChildren.filter(k=>!k.removed&&k.ageFraction<.25).length<2&&c.count<c.cap;
+  }
+  static release(a){
+    const b=a.mateTarget;a.mateTarget=null;a.courtshipStart=null;
+    if(b?.mateTarget===a){b.mateTarget=null;b.courtshipStart=null;}
+  }
+  static mateStep(a){
+    const t=simulation.timer,c=this.reproductionConfig(a),env=simulation.environment;
+    if(!this.ready(a)){this.release(a);return false;}
+    let b=a.mateTarget;
+    if(b&&(!this.ready(b)||b.mateTarget!==a||t-a.pairStarted>9||Math.hypot(b.position.x-a.position.x,b.position.y-a.position.y)>c.radius*1.5)){this.release(a);b=null;a.nextMateScan=t+.8;}
+    if(!b&&t>=a.nextMateScan){
+      a.nextMateScan=t+(.65+(a.agentId%7)*.07)/( .55+.45*a.resourceAvailability);
+      let best=-Infinity;
+      for(const p of c.grid.query(a.position.x,a.position.y,c.radius)){
+        if(p===a||p.sex===a.sex||p.mateTarget||!this.ready(p))continue;
+        if(a.parents.includes(p.name)||p.parents.includes(a.name)||a.parents.some(n=>p.parents.includes(n)))continue;
+        const d=Math.hypot(p.position.x-a.position.x,p.position.y-a.position.y);
+        if(d>c.radius||env.blocked(a.position,p.position))continue;
+        const score=p.energy*.2+p.health*.1+p.effectiveFertility*15+Math.min(5,a.contacts.get(p.agentId)?.count||0)-d*.12;
+        if(score>best){best=score;b=p;}
+      }
+      if(b){a.mateTarget=b;b.mateTarget=a;a.pairStarted=b.pairStarted=t;}
+    }
+    if(!b)return false;
+    const dx=b.position.x-a.position.x,dy=b.position.y-a.position.y,d=Math.hypot(dx,dy),contact=(a.size+b.size)/2+5;
+    if(d>contact||env.blocked(a.position,b.position)){
+      a.courtshipStart=b.courtshipStart=null;a.behavior='Seeking mate';
+      a.applyForce(createVector(dx,dy).setMag(a.speed*.55).sub(a.velocity).limit(.35));
+    }else{
+      a.behavior='Courtship';a.velocity.mult(.75);
+      if(a.courtshipStart===null)a.courtshipStart=b.courtshipStart=t;
+      if(a.sex==='F'&&t-a.courtshipStart>=1.2&&this.ready(b)){
+        a.pregnancy={father:b,dna:Agent.child(a,b),start:t,due:t+c.gestation,energy:c.birthEnergy};
+        a.energy-=c.cost;b.energy-=c.cost;a.lastBirth=b.lastBirth=t;
+        a.matingUntil=b.matingUntil=t+.65;this.release(a);
+      }
+    }
+    return true;
+  }
+  static pregnancyStep(a){
+    const p=a.pregnancy;if(!p)return;
+    const t=simulation.timer,c=this.reproductionConfig(a);
+    // Gestation consumes maternal energy; postpone delivery when there is no safe space.
+    a.energy-=.25/60;
+    if(t<p.due||a.energy<12||a.stress>.85||t<(p.retry||0))return;
+    if(c.count>=c.cap){p.retry=t+1;return;}
+    const child=a instanceof Predator?simulation.addPredator(a.position.x,a.position.y,p.dna):simulation.addPrey(a.position.x,a.position.y,p.dna);
+    if(!child){p.retry=t+1;return;}
+    child.energy=p.energy;
+    this.connect(child,a,p.father);a.offspring++;p.father.offspring++;
+    a.pregnancy=null;a.lastBirth=t;a.birthPulseUntil=t+.7;
+  }
   static connect(child,a,b){
     child.parentAgents=[a,b];
-    for(const p of [a,b]){p.dependentChildren=p.dependentChildren.filter(c=>!c.removed&&c.ageFraction<.25);p.dependentChildren.push(child);}
+    for(const p of [a,b]){if(p.removed)continue;p.dependentChildren=p.dependentChildren.filter(c=>!c.removed&&c.ageFraction<.25);p.dependentChildren.push(child);}
   }
   static family(a){
     const t=simulation.timer;
@@ -36,8 +111,8 @@ class LifeCycle {
       a.nextFamilyTransfer=t+1;
       a.dependentChildren=a.dependentChildren.filter(c=>!c.removed&&c.ageFraction<.25);
       for(const c of a.dependentChildren){
-        if(a.energy>78&&c.energy<65&&Math.hypot(a.position.x-c.position.x,a.position.y-c.position.y)<35&&!simulation.environment.blocked(a.position,c.position)){
-          const amount=Math.min(3,a.energy-78,65-c.energy);a.energy-=amount;c.energy+=amount;
+        if(a.energy>(a instanceof Predator?65:78)&&c.energy<65&&Math.hypot(a.position.x-c.position.x,a.position.y-c.position.y)<35&&!simulation.environment.blocked(a.position,c.position)){
+          const amount=Math.min(a instanceof Predator?5:3,a.energy-(a instanceof Predator?65:78),65-c.energy);a.energy-=amount;c.energy+=amount;
           const m=a.memory.at(-1);if(m)c.remember(m.x,m.y,m.kind,m.value);
         }
       }

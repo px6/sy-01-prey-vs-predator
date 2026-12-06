@@ -126,6 +126,7 @@ class Simulation {
         soundManager.playTrack('soundtrack', true);
     }
     
+    this.bodyGrid.rebuild(this.prey,this.predators);
     this.ecology.sample(this);
     loop();
   }
@@ -161,7 +162,7 @@ class Simulation {
     this.predatorGrid.rebuild(this.predators);
     this.preyGrid.rebuild(this.prey);
 
-    this.bodyGrid.rebuild([...this.prey,...this.predators]);
+    this.bodyGrid.rebuild(this.prey,this.predators);
     // update stats
     if (this.prey.length > this.peakPrey) this.peakPrey = this.prey.length;
     if (this.predators.length > this.peakPredator) this.peakPredator = this.predators.length;
@@ -211,6 +212,7 @@ class Simulation {
 
   end() {
       this.state = 3;
+      this.ecology.sample(this,true);
       
       if (typeof soundManager !== 'undefined') {
           soundManager.playTrack('outro');
@@ -245,7 +247,7 @@ class Simulation {
       if (targetList && targetList.length > 0) {
           const index = floor(random(targetList.length));
           this.recordDeath(targetList===this.prey?'prey':'predator','observer');
-          targetList[index].removed=true;targetList[index].deathTime=this.timer;
+          LifeCycle.release(targetList[index]);targetList[index].removed=true;targetList[index].deathTime=this.timer;
           targetList.splice(index, 1);
           soundManager.playKill();
       }
@@ -257,10 +259,25 @@ class Simulation {
     this.environment?.display();
     // Batched Canvas2D paths avoid one p5 draw call per organism.
     if(typeof drawingContext==='undefined'){for(const p of this.prey)p.display();for(const p of this.predators)p.display();return;}
-    const ctx=drawingContext,groups=new Map();
-    for(const list of [this.prey,this.predators])for(const a of list){const c=a.pigment();let g=groups.get(c);if(!g)groups.set(c,g=[]);g.push(a);}
+    const ctx=drawingContext,t=this.timer;
+    this.agentFrame||=new AgentFrame();
+    this.agentFrame.capture(this.prey,this.predators,t);
     ctx.save();
-    for(const [color,group] of groups){ctx.fillStyle=color;ctx.beginPath();for(const a of group){const r=a.size*.5,p=a.position,pulse=a.feedingOn?Math.sin(this.timer*23)*.1:0;const rx=r*(1+pulse),ry=r*(1-pulse*.65);ctx.moveTo(p.x+rx,p.y);ctx.ellipse(p.x,p.y,rx,ry,0,0,Math.PI*2);}ctx.fill();}
+    this.agentFrame.draw2D(ctx);
+    // Draw the opaque meal at the capture-facing edge, above the body layer.
+    // Discrete bites remove mass; no alpha fading or trailing world-space position.
+    for(const p of this.predators){
+      const m=p.mealVisual;if(!m||t>=m.end)continue;
+      const u=Math.max(0,Math.min(.999,(t-m.start)/(m.end-m.start)));
+      const bite=Math.floor(u*4),remaining=[1,.77,.53,.28][bite];
+      const r=m.size*.5*Math.sqrt(remaining);
+      const chew=Math.sin(t*23),jitter=Math.sin(t*49)*(1-u)*.45;
+      const distance=p.size*.5+r-.3+chew*.35;
+      const nx=Math.cos(m.angle),ny=Math.sin(m.angle);
+      const x=p.position.x+nx*distance-ny*jitter,y=p.position.y+ny*distance+nx*jitter;
+      ctx.fillStyle=m.color;ctx.beginPath();
+      ctx.ellipse(x,y,r*(1+.09*chew),r*(1-.07*chew),m.angle,0,Math.PI*2);ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -276,7 +293,7 @@ class Simulation {
 
   separateBody(a){
     let fx=0,fy=0;
-    for(const b of this.bodyGrid.query(a.position.x,a.position.y,26)){
+    for(const b of this.bodyGrid.query(a.position.x,a.position.y,26,this.separationScratch||=([]))){
       if(a===b||b.removed)continue;
       const dx=a.position.x-b.position.x,dy=a.position.y-b.position.y,d2=dx*dx+dy*dy;
       const range=(a.size+b.size)*.5+3;
@@ -287,9 +304,9 @@ class Simulation {
     a.applyForce(createVector(fx,fy).limit(.35));
   }
 
-  bodyPositionFree(a,x,y){
+  bodyPositionFree(a,x,y,swept=false){
     const r=a.size/2,p={x,y},env=this.environment;
-    if(x<r||y<r||x>env.w-r||y>env.h-r||env.solidAt(p,r))return false;
+    if(x<r||y<r||x>env.w-r||y>env.h-r||env.solidAt(p,r)||(swept&&env.wallSweep(a.position,p,r)))return false;
     if(env.objects.some(o=>(x-o.x)**2+(y-o.y)**2<(r+o.r)**2))return false;
     for(const entry of env.foodGrid.query(x,y,r+3)){
       const f=entry.patch;if(f.amount>.5&&(x-f.x)**2+(y-f.y)**2<(r+env.foodRadius(f))**2)return false;
@@ -313,11 +330,11 @@ class Simulation {
           if(d<1e-8){const angle=(a.agentId*.61803398875+b.agentId*.381966)*Math.PI*2;dx=Math.cos(angle);dy=Math.sin(angle);d=1; }
           const nx=dx/d,ny=dy/d,actual=Math.sqrt(d2),push=min-actual+.01;
           const ax=a.position.x,ay=a.position.y,bx=b.position.x,by=b.position.y;
-          const moveA=this.bodyPositionFree(a,ax-nx*push/2,ay-ny*push/2);
-          const moveB=this.bodyPositionFree(b,bx+nx*push/2,by+ny*push/2);
+          const moveA=this.bodyPositionFree(a,ax-nx*push/2,ay-ny*push/2,true);
+          const moveB=this.bodyPositionFree(b,bx+nx*push/2,by+ny*push/2,true);
           if(moveA&&moveB){a.position.x-=nx*push/2;a.position.y-=ny*push/2;b.position.x+=nx*push/2;b.position.y+=ny*push/2;changed++;}
-          else if(moveA&&this.bodyPositionFree(a,ax-nx*push,ay-ny*push)){a.position.x-=nx*push;a.position.y-=ny*push;changed++;}
-          else if(moveB&&this.bodyPositionFree(b,bx+nx*push,by+ny*push)){b.position.x+=nx*push;b.position.y+=ny*push;changed++;}
+          else if(moveA&&this.bodyPositionFree(a,ax-nx*push,ay-ny*push,true)){a.position.x-=nx*push;a.position.y-=ny*push;changed++;}
+          else if(moveB&&this.bodyPositionFree(b,bx+nx*push,by+ny*push,true)){b.position.x+=nx*push;b.position.y+=ny*push;changed++;}
           // Remove only approaching relative normal velocity, preserve tangential movement.
           const closing=(a.velocity.x-b.velocity.x)*nx+(a.velocity.y-b.velocity.y)*ny;
           if(closing>0){const impulse=closing*.5;a.velocity.x-=nx*impulse;a.velocity.y-=ny*impulse;b.velocity.x+=nx*impulse;b.velocity.y+=ny*impulse;}
@@ -359,6 +376,7 @@ class Simulation {
     }
     
     this.prey.push(p);
+    this.maxGenerations=Math.max(this.maxGenerations,p.generation);this.peakTotal=Math.max(this.peakTotal,this.prey.length+this.predators.length);
     if(dna)this.ecology.births.prey++;else if(!ignoreSamples)this.ecology.introductions.prey++;
     return p;
   }
@@ -383,6 +401,7 @@ class Simulation {
     }
     
     this.predators.push(p);
+    this.maxGenerations=Math.max(this.maxGenerations,p.generation);this.peakTotal=Math.max(this.peakTotal,this.prey.length+this.predators.length);
     if(dna)this.ecology.births.predator++;else if(!ignoreSamples)this.ecology.introductions.predator++;
     return p;
   }
@@ -404,17 +423,26 @@ class Simulation {
   updateConfig(key, value) {
       value = parseFloat(value);
       switch(key) {
-          case 'preyRate':
-              // scale 0-100 to 0.0001 - 0.01
-              Config.sim.prey.reproduction.chance = map(value, 0, 100, 0.0001, 0.01);
+          case 'preyInterval':
+              Config.sim.prey.reproduction.interval=value+Config.sim.prey.reproduction.chance*400;
               break;
           case 'predHunt':
-              // scale 1-10 to 1-10
-              Config.sim.predator.reproduceThreshold = Math.floor(value);
+              Config.sim.predator.breedingInterval=value;
+              break;
+          case 'attackDamage':
+              Config.sim.predator.attackDamage=value;
+              break;
+          case 'predSprint':
+              Config.sim.predator.burstSpeedMultiplier=value;
+              break;
+          case 'foodGrowth':
+              Config.sim.foodGrowthMultiplier=value;
+              break;
+          case 'foodDecay':
+              Config.sim.foodDecayMultiplier=value;
               break;
           case 'mutation':
-              // scale 0-100 to 0.0 - 1.0
-              Config.sim.mutationRate = map(value, 0, 100, 0.0, 1.0);
+              Config.sim.mutationRate=value/100;
               break;
           case 'musicVol':
               Config.audio.musicVolume = value / 100;

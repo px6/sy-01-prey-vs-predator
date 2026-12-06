@@ -29,7 +29,7 @@ class Environment {
       const p=this.openPoint(random(w),random(h),5);
       if(p)this.food.push({...p,amount:random(12,24),capacity:24,regen:random(.7,1.3),phase:'Growing',decay:random(.8,1.4),phaseRemaining:0});
     }
-    this.foodGrid=new SpatialGrid(80);
+    this.foodGrid=new SpatialGrid(24);
     this.foodGrid.rebuild(this.food.map(p=>({position:p,patch:p})));
   }
   openPoint(x,y,r=5){
@@ -44,13 +44,13 @@ class Environment {
   updateFood(p,dt){
     p.phase ||= 'Growing';
     if(p.phase==='Growing'){
-      p.amount=Math.min(p.capacity,p.amount+p.regen*dt);
+      p.amount=Math.min(p.capacity,p.amount+p.regen*Config.sim.foodGrowthMultiplier*dt);
       if(p.amount>=p.capacity){p.phase='Fresh';p.phaseRemaining=random(5,12);}
     }else if(p.phase==='Fresh'){
       p.phaseRemaining=Math.max(0,p.phaseRemaining-dt);
       if(p.phaseRemaining===0)p.phase='Decaying';
     }else if(p.phase==='Decaying'){
-      p.amount=Math.max(0,p.amount-(p.decay||1.1)*dt);
+      p.amount=Math.max(0,p.amount-(p.decay||1.1)*Config.sim.foodDecayMultiplier*dt);
       if(p.amount<=.0001){p.amount=0;p.phase='Dormant';p.phaseRemaining=random(3,8);}
     }else{
       p.phaseRemaining=Math.max(0,p.phaseRemaining-dt);
@@ -60,10 +60,10 @@ class Environment {
     if((p.phase==='Fresh'||p.phase==='Decaying')&&p.amount<=.0001){p.amount=0;p.phase='Dormant';p.phaseRemaining=random(3,8);}
   }
   foodStatus(p){
-    if(p.phase==='Decaying')return 'DECAYING · −'+((p.decay||1.1)/p.capacity*100).toFixed(1)+'%/s · '+(p.amount/(p.decay||1.1)).toFixed(1)+'s';
+    if(p.phase==='Decaying')return 'DECAYING · −'+((p.decay||1.1)*Config.sim.foodDecayMultiplier/p.capacity*100).toFixed(1)+'%/s · '+(p.amount/((p.decay||1.1)*Config.sim.foodDecayMultiplier)).toFixed(1)+'s';
     if(p.phase==='Fresh')return 'FRESH · DECAY IN '+p.phaseRemaining.toFixed(1)+'s';
     if(p.phase==='Dormant')return 'DORMANT · REGROW IN '+p.phaseRemaining.toFixed(1)+'s';
-    return 'GROWING · +'+(p.regen/p.capacity*100).toFixed(1)+'%/s';
+    return 'GROWING · +'+(p.regen*Config.sim.foodGrowthMultiplier/p.capacity*100).toFixed(1)+'%/s';
   }
   blocked(a,b){
     const dx=b.x-a.x,dy=b.y-a.y,d=dx*dx+dy*dy;
@@ -74,7 +74,7 @@ class Environment {
   }
   nearestFood(a){
     let best=null,score=Infinity;
-    for(const entry of this.foodGrid.query(a.position.x,a.position.y,a.dna.sense)){
+    for(const entry of this.foodGrid.query(a.position.x,a.position.y,a.dna.sense,this.searchScratch||=[])){
       const p=entry.patch,d=(p.x-a.position.x)**2+(p.y-a.position.y)**2;
       if(p.amount>.5 && d<a.dna.sense**2 && d<score && !this.blocked(a.position,p)){best=p;score=d;}
     }
@@ -106,10 +106,10 @@ class Environment {
   }
   avoid(a){
     this.avoidFood(a);
-    for(const w of this.walls){const p=this.wallDistance(a.position,w);this.steerSolid(a,p.x,p.y,w.r);}
+    for(const w of this.walls){if(!this.nearWall(a.position,w,w.r+a.size/2+12))continue;const p=this.wallDistance(a.position,w);this.steerSolid(a,p.x,p.y,w.r);}
     for(const o of this.objects){if(a.manipulation===0)this.steerSolid(a,o.x,o.y,o.r);}
     for(const o of this.obstacles){
-      const dx=a.position.x-o.x,dy=a.position.y-o.y,d=Math.hypot(dx,dy),range=o.r+a.size/2+18;
+      const dx=a.position.x-o.x,dy=a.position.y-o.y,range=o.r+a.size/2+18,d2=dx*dx+dy*dy;if(d2>=range*range)continue;const d=Math.sqrt(d2);
       if(d<range&&d>.001){
         const normal=createVector(dx/d,dy/d);
         const tangent=createVector(-normal.y,normal.x);
@@ -119,21 +119,65 @@ class Environment {
       }
     }
   }
+  // Swept disk vs wall capsule, using the closest points of the movement and
+  // wall segments. AABB rejection keeps distant walls out of the narrow phase.
+  wallSweep(a,b,r){
+    for(const w of this.walls){
+      const R=r+w.r;
+      if(Math.max(a.x,b.x)<Math.min(w.x1,w.x2)-R||Math.min(a.x,b.x)>Math.max(w.x1,w.x2)+R||Math.max(a.y,b.y)<Math.min(w.y1,w.y2)-R||Math.min(a.y,b.y)>Math.max(w.y1,w.y2)+R)continue;
+      if(this.segmentDistance(a,b,w)<R-1e-6)return true;
+    }
+    return false;
+  }
+  moveAgent(a){
+    const p=a.position,r=a.size/2,v=a.velocity;
+    const start={x:p.x,y:p.y},end={x:p.x+v.x,y:p.y+v.y};
+    if(!this.wallSweep(start,end,r)){p.x=end.x;p.y=end.y;return;}
+    // Find the last safe point, then retain tangential motion along the wall.
+    let lo=0,hi=1;
+    for(let i=0;i<12;i++){
+      const m=(lo+hi)*.5,q={x:start.x+v.x*m,y:start.y+v.y*m};
+      if(this.wallSweep(start,q,r))hi=m;else lo=m;
+    }
+    p.x=start.x+v.x*lo;p.y=start.y+v.y*lo;
+    let nearest=null,best=Infinity;
+    for(const w of this.walls){if(!this.nearWall(p,w,r+w.r+1))continue;const q=this.wallDistance(p,w);if(q.d-w.r<best){best=q.d-w.r;nearest=q;}}
+    if(nearest&&nearest.d>1e-6){
+      const nx=(p.x-nearest.x)/nearest.d,ny=(p.y-nearest.y)/nearest.d,dot=v.x*nx+v.y*ny;
+      if(dot<0){v.x-=nx*dot;v.y-=ny*dot;}
+      const q={x:p.x+v.x*(1-lo),y:p.y+v.y*(1-lo)};
+      if(!this.wallSweep(p,q,r)){p.x=q.x;p.y=q.y;}
+    }else v.mult(0);
+  }
+  safeCorrection(a,x,y){
+    const p=a.position,r=a.size/2,q={x,y};
+    if(!this.wallSweep(p,q,r)){p.x=x;p.y=y;return true;}
+    // Allow recovery from pre-existing overlap only when moving away from every
+    // overlapping wall, without crossing its centreline or another wall.
+    for(const w of this.walls){
+      const R=r+w.r;
+      if(this.segmentDistance(p,q,w)>=R-1e-6)continue;
+      const before=this.wallDistance(p,w),after=this.wallDistance(q,w);
+      if(before.d>=R-1e-6||after.d<=before.d||this.segmentDistance(p,q,w)<before.d-1e-6)return false;
+    }
+    p.x=x;p.y=y;return true;
+  }
   resolve(a){
     this.resolveFood(a);
-    for(const w of this.walls){const p=this.wallDistance(a.position,w);this.resolveCircle(a,p.x,p.y,w.r,false);}
+    for(const w of this.walls){if(!this.nearWall(a.position,w,w.r+a.size/2))continue;const p=this.wallDistance(a.position,w);this.resolveCircle(a,p.x,p.y,w.r,false);}
     for(const o of this.objects)this.contactObject(a,o);
-    for(const w of this.walls){const p=this.wallDistance(a.position,w);this.resolveCircle(a,p.x,p.y,w.r,false);}
+    for(const w of this.walls){if(!this.nearWall(a.position,w,w.r+a.size/2))continue;const p=this.wallDistance(a.position,w);this.resolveCircle(a,p.x,p.y,w.r,false);}
     for(const o of this.obstacles){
-      let dx=a.position.x-o.x,dy=a.position.y-o.y,d=Math.hypot(dx,dy),r=o.r+a.size/2;
+      let dx=a.position.x-o.x,dy=a.position.y-o.y,r=o.r+a.size/2,d2=dx*dx+dy*dy;if(d2>=r*r)continue;let d=Math.sqrt(d2);
       if(d<r){if(d<.001){dx=1;dy=0;d=1;}const nx=dx/d,ny=dy/d;
         const dot=a.velocity.x*nx+a.velocity.y*ny;
         if(dot<-.15){a.energy-=.015*dot*dot;a.collisions++;}
-        a.position.x=o.x+nx*(r+.1);a.position.y=o.y+ny*(r+.1);
+        this.safeCorrection(a,o.x+nx*(r+.1),o.y+ny*(r+.1));
         if(dot<0){a.velocity.x-=dot*nx;a.velocity.y-=dot*ny;}
       }
     }
   }
+  nearWall(p,w,r){return p.x>=Math.min(w.x1,w.x2)-r&&p.x<=Math.max(w.x1,w.x2)+r&&p.y>=Math.min(w.y1,w.y2)-r&&p.y<=Math.max(w.y1,w.y2)+r;}
   wallDistance(p,w){
     const dx=w.x2-w.x1,dy=w.y2-w.y1;
     const t=Math.max(0,Math.min(1,((p.x-w.x1)*dx+(p.y-w.y1)*dy)/(dx*dx+dy*dy||1)));
@@ -146,22 +190,22 @@ class Environment {
     const v={x1:a.x,y1:a.y,x2:b.x,y2:b.y};
     return Math.min(this.wallDistance(a,w).d,this.wallDistance(b,w).d,this.wallDistance({x:w.x1,y:w.y1},v).d,this.wallDistance({x:w.x2,y:w.y2},v).d);
   }
-  solidAt(p,r){return this.obstacles.some(o=>Math.hypot(p.x-o.x,p.y-o.y)<r+o.r)||this.walls.some(w=>this.wallDistance(p,w).d<r+w.r);}
+  solidAt(p,r){return this.obstacles.some(o=>Math.hypot(p.x-o.x,p.y-o.y)<r+o.r)||this.walls.some(w=>this.nearWall(p,w,r+w.r)&&this.wallDistance(p,w).d<r+w.r);}
   steerSolid(a,x,y,r){
-    const dx=a.position.x-x,dy=a.position.y-y,d=Math.hypot(dx,dy),range=r+a.size/2+12;
+    const dx=a.position.x-x,dy=a.position.y-y,range=r+a.size/2+12,d2=dx*dx+dy*dy;if(d2>=range*range)return;const d=Math.sqrt(d2);
     if(d>.001&&d<range){const n=createVector(dx/d,dy/d),t=createVector(-n.y,n.x);if(t.dot(a.velocity)<0)t.mult(-1);a.applyForce(n.mult(.5*(1-d/range)).add(t.mult(.16)));}
   }
   resolveCircle(a,x,y,r,cost=true){
-    let dx=a.position.x-x,dy=a.position.y-y,d=Math.hypot(dx,dy),limit=r+a.size/2;
-    if(d>=limit)return;
+    let dx=a.position.x-x,dy=a.position.y-y,limit=r+a.size/2,d2=dx*dx+dy*dy;
+    if(d2>=limit*limit)return;let d=Math.sqrt(d2);
     if(d<.001){dx=-a.velocity.x;dy=-a.velocity.y;d=Math.hypot(dx,dy);if(d<.001){dx=1;dy=0;d=1;}}
     const nx=dx/d,ny=dy/d,dot=a.velocity.x*nx+a.velocity.y*ny;
-    a.position.x=x+nx*(limit+.05);a.position.y=y+ny*(limit+.05);
+    this.safeCorrection(a,x+nx*(limit+.05),y+ny*(limit+.05));
     if(dot<0){a.velocity.x-=dot*nx;a.velocity.y-=dot*ny;if(cost)a.energy-=.015*dot*dot;}
   }
   contactObject(a,o){
-    const dx=a.position.x-o.x,dy=a.position.y-o.y,d=Math.hypot(dx,dy),r=a.size/2+o.r;
-    if(d>r+2)return;
+    const dx=a.position.x-o.x,dy=a.position.y-o.y,r=a.size/2+o.r,d2=dx*dx+dy*dy;
+    if(d2>(r+2)**2)return;const d=Math.sqrt(d2);
     // Force contributions accumulate before integration, so multiple agents can move one object.
     // No target room or barricade reward is supplied.
     if(a.manipulation && a.energy>5){
@@ -178,13 +222,13 @@ class Environment {
       o.vx=(o.vx+o.fx/o.mass)*.84;o.vy=(o.vy+o.fy/o.mass)*.84;o.fx=0;o.fy=0;
       const speed=Math.hypot(o.vx,o.vy);if(speed>2){o.vx*=2/speed;o.vy*=2/speed;}
       o.x=Math.max(o.r,Math.min(this.w-o.r,o.x+o.vx));o.y=Math.max(o.r,Math.min(this.h-o.r,o.y+o.vy));
-      if(this.solidAt(o,o.r)||this.objects.some(b=>b!==o&&Math.hypot(o.x-b.x,o.y-b.y)<o.r+b.r)){o.x=oldX;o.y=oldY;o.vx=0;o.vy=0;}
+      if(this.wallSweep({x:oldX,y:oldY},o,o.r)||this.solidAt(o,o.r)||this.objects.some(b=>b!==o&&Math.hypot(o.x-b.x,o.y-b.y)<o.r+b.r)){o.x=oldX;o.y=oldY;o.vx=0;o.vy=0;}
     }
   }
   avoidFood(a){
-    for(const entry of this.foodGrid.query(a.position.x,a.position.y,a.size/2+18)){
+    for(const entry of this.foodGrid.query(a.position.x,a.position.y,a.size/2+18,this.avoidScratch||=[])){
       const p=entry.patch;if(p.amount<.5||p===a.foodTarget&&a instanceof Prey&&a.hungry&&a.behavior!=='Fleeing')continue;
-      const dx=a.position.x-p.x,dy=a.position.y-p.y,d=Math.hypot(dx,dy),range=this.foodContact(a,p)+9;
+      const dx=a.position.x-p.x,dy=a.position.y-p.y,range=this.foodContact(a,p)+9,d2=dx*dx+dy*dy;if(d2>=range*range)continue;const d=Math.sqrt(d2);
       if(d<range&&d>.001){
         const n=createVector(dx/d,dy/d),t=createVector(-n.y,n.x);
         if(t.dot(a.velocity)<0)t.mult(-1);
@@ -193,13 +237,13 @@ class Environment {
     }
   }
   resolveFood(a){
-    for(const entry of this.foodGrid.query(a.position.x,a.position.y,a.size/2+4)){
+    for(const entry of this.foodGrid.query(a.position.x,a.position.y,a.size/2+4,this.resolveScratch||=[])){
       const p=entry.patch;if(p.amount<.5)continue;
-      let dx=a.position.x-p.x,dy=a.position.y-p.y,d=Math.hypot(dx,dy);
-      const r=this.foodContact(a,p);if(d>=r)continue;
+      let dx=a.position.x-p.x,dy=a.position.y-p.y;
+      const r=this.foodContact(a,p),d2=dx*dx+dy*dy;if(d2>=r*r)continue;let d=Math.sqrt(d2);
       if(d<.001){dx=1;dy=0;d=1;}
       const nx=dx/d,ny=dy/d;
-      a.position.x=p.x+nx*(r+.05);a.position.y=p.y+ny*(r+.05);
+      this.safeCorrection(a,p.x+nx*(r+.05),p.y+ny*(r+.05));
       const dot=a.velocity.x*nx+a.velocity.y*ny;
       if(dot<0){a.velocity.x-=dot*nx;a.velocity.y-=dot*ny;}
     }

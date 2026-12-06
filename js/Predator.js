@@ -11,6 +11,8 @@ class Predator extends Agent {
     this.stamina = Config.sim.predator.stamina.max;
     this.color = Config.theme[Config.theme.current].agents.predator;
     LifeCycle.initialize(this,dna);
+    this.mateTarget=null;this.courtshipStart=null;this.nextMateScan=simulation.timer+random(.1,.8);
+    if(dna)this.energy=Config.sim.predator.birthEnergy;
   }
 
   generateDNA() {
@@ -27,12 +29,20 @@ class Predator extends Agent {
     const age=simulation.timer-this.birthTime;
     if(age>this.lifespan || !this.metabolize(.32)){simulation.recordDeath('predator',age>this.lifespan?'age':this.health<=0?'injury':'starvation');this.die(predators);return;}
     this.behavior='Exploring';
-    if((this.energy<78 || (this.huntTarget&&!this.huntTarget.removed)) && simulation.timer-this.lastMealTime>5)this.hunt(preyArray);
+    LifeCycle.updateReproductiveHealth(this,this.health<55||simulation.timer-this.lastInjury<2);
+    LifeCycle.pregnancyStep(this);
+    if(simulation.timer<(this.chewUntil||0)){
+      LifeCycle.release(this);this.huntTarget=null;this.behavior='Feeding';this.velocity.mult(0);this.acceleration.mult(0);this.stamina=Math.min(Config.sim.predator.stamina.max,this.stamina+1/60);
+      simulation.environment.resolve(this);return;
+    }
+    if(LifeCycle.mateStep(this)){this.huntTarget=null;}
+    else if((this.energy<78 || (this.huntTarget&&!this.huntTarget.removed)) && simulation.timer-this.lastMealTime>5)this.hunt(preyArray);
     else {this.velocity.limit(this.speed*.45);this.stamina=Math.min(Config.sim.predator.stamina.max,this.stamina+1/60);this.behavior='Resting';}
     const family=LifeCycle.family(this);
     if(this.behavior==='Exploring'&&!family)this.wander(.18);
+    if(simulation.timer<(this.chewUntil||0)){this.velocity.mult(0);this.acceleration.mult(0);simulation.environment.resolve(this);return;}
     super.update();
-    this.checkReproduction();
+
   }
 
   hunt(preyArray) {
@@ -84,6 +94,7 @@ class Predator extends Agent {
     if(random()<Math.min(.65,.15+victim.dna.boldness*.25+victim.stamina*.05)){
       this.health-=4+defense*5;this.lastInjury=t;simulation.combat.resisted++;
     }
+    this.strikeUntil=t+.25;victim.struggleUntil=t+.35;victim.attacker=this;
     victim.health-=Math.max(8,Config.sim.predator.attackDamage*strength/(.7+defense*.45));victim.lastInjury=t;victim.injurySlowUntil=t+1.4;
     const away=p5.Vector.sub(victim.position,this.position);
     if(away.mag()>.001)victim.applyForce(away.setMag(.35));
@@ -92,11 +103,16 @@ class Predator extends Agent {
 
   eat(preyArray, index) {
     const victim=preyArray[index];
-    victim.removed=true;victim.deathTime=simulation.timer;
+    LifeCycle.release(victim);victim.removed=true;victim.deathTime=simulation.timer;
+    const dx=victim.position.x-this.position.x,dy=victim.position.y-this.position.y;
+    const angle=Math.hypot(dx,dy)>.001?Math.atan2(dy,dx):Math.atan2(this.velocity.y,this.velocity.x);
+    this.mealVisual={angle,size:victim.size,color:victim.pigment(),start:simulation.timer,end:simulation.timer+1.1};this.chewUntil=simulation.timer+1.1;
+    this.velocity.mult(0);this.acceleration.mult(0);
     this.energy=Math.min(100,this.energy+55+victim.energy*.55);
     this.behavior='Feeding';
     this.remember(this.position.x,this.position.y,'hunt');
     preyArray.splice(index, 1);
+    soundManager.playKill();
     soundManager.playEat();
     this.lastMealTime = simulation.timer;
     this.huntCount++;this.huntTarget=null;
@@ -107,23 +123,10 @@ class Predator extends Agent {
     
   }
 
-  checkReproduction() {
-    const age=simulation.timer-this.birthTime;
-    const cooldown=Config.sim.predator.breedingInterval+(Config.sim.predator.reproduceThreshold-2)*2;
-    if(this.fertility<=0 || age<16 || this.energy<76 || simulation.timer-this.lastBirth<cooldown/Math.max(.35,this.fertility) || simulation.predators.length>=Config.sim.predator.populationCap)return;
-    const partner=this.mate(simulation.predatorGrid,16,70,cooldown);
-    if(partner)this.reproduce(partner);
-  }
-
-  reproduce(partner) {
-    const child=simulation.addPredator(this.position.x,this.position.y,Agent.child(this,partner));
-    if(child){LifeCycle.connect(child,this,partner);for(const p of [this,partner]){p.energy-=25;p.lastBirth=simulation.timer;p.offspring++;}}
-  }
-
   die(predators) {
     let index = predators.indexOf(this);
     if (index > -1) {
-      this.removed=true;this.deathTime=simulation.timer;
+      LifeCycle.release(this);this.removed=true;this.deathTime=simulation.timer;
       predators.splice(index, 1);
       
       // calculate total population for sound logic

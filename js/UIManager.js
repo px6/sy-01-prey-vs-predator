@@ -94,51 +94,34 @@ class UIManager {
   }
 
   createCinematicOverlay() {
-    this.overlay = createDiv(`
-      <div class="academy-title">SIMULATION REPORT</div>
-      <div class="academy-stat-label">ALL AGENTS HAVE DIED</div>
-      <div class="academy-stats">
-        <div class="academy-stat-item">
-          <div class="academy-stat-value" id="final-time">00:00</div>
-          <div class="academy-stat-label">DURATION</div>
+    this.overlay=createDiv(`
+      <section class="sy-report-shell">
+        <canvas id="sy-report-image" role="img" aria-label="Scientific simulation report with population, resource, generation and mortality charts"></canvas>
+        <div class="sy-report-actions">
+          <button type="button" id="report-copy"><i class="ph ph-copy"></i> COPY SNAPSHOT</button>
+          <button type="button" id="report-download"><i class="ph ph-download-simple"></i> DOWNLOAD PNG</button>
+          <button type="button" id="report-restart"><i class="ph ph-arrow-counter-clockwise"></i> RESTART</button>
         </div>
-        <div class="academy-stat-item">
-          <div class="academy-stat-value" id="peak-pop">0</div>
-          <div class="academy-stat-label">PEAK POPULATION</div>
-        </div>
-        <div class="academy-stat-item">
-          <div class="academy-stat-value" id="generation-count">0</div>
-          <div class="academy-stat-label">MAX GENERATION</div>
-        </div>
-      </div>
-      
-      <div style="margin-top: 40px; display: flex; flex-direction: column; align-items: center; gap: 10px;">
-         <a href="https://pax.red" target="_blank" class="footer-link pointer-events-auto" style="font-size: 14px; letter-spacing: 2px;">
-            PAX RED <i class="ph ph-arrow-up-right footer-arrow"></i>
-         </a>
-         <div style="display: flex; gap: 16px;">
-            <a href="https://github.com/px6/sy-01-prey-vs-predator" target="_blank" class="footer-link pointer-events-auto" style="font-size: 10px; opacity: 0.6;">
-                GITHUB
-            </a>
-         </div>
-      </div>
-
-      <div style="margin-top: 60px;">
-        <div class="blink-text" style="font-size: 12px; letter-spacing: 2px; opacity: 0.7;">
-          CLICK ANYWHERE TO RESTART SIMULATION
-        </div>
-      </div>
-    `);
-    this.overlay.id('cinematic-overlay');
-    this.overlay.class('cinematic-overlay');
-    this.overlay.parent(this.uiContainer);
-    
-    // bind click anywhere logic
-    this.overlay.mouseClicked(() => {
-        if (simulation.state === 3) { // only if in end state
-            this.confirmRestart();
-        }
-    });
+        <div id="report-status" role="status" aria-live="polite"></div>
+        <div class="sy-report-links"><a href="https://pax.red" target="_blank" rel="noopener noreferrer">PAX RED ↗</a><a href="https://github.com/px6/sy-01-prey-vs-predator" target="_blank" rel="noopener noreferrer">GITHUB ↗</a></div>
+      </section>`);
+    this.overlay.id('cinematic-overlay');this.overlay.class('cinematic-overlay');this.overlay.parent(this.uiContainer);
+    const root=this.overlay.elt,canvas=root.querySelector('#sy-report-image'),status=root.querySelector('#report-status');
+    const blob=()=>new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('PNG encoding failed')),'image/png'));
+    root.querySelector('#report-copy').onclick=async()=>{
+      soundManager.playClick();
+      try{
+        if(!navigator.clipboard?.write||typeof ClipboardItem==='undefined')throw new Error('Clipboard unavailable');
+        await navigator.clipboard.write([new ClipboardItem({'image/png':blob()})]);
+        status.textContent='SNAPSHOT COPIED';
+      }catch(e){status.textContent='COPY UNAVAILABLE · USE DOWNLOAD PNG';}
+    };
+    root.querySelector('#report-download').onclick=async()=>{
+      soundManager.playClick();
+      try{const url=URL.createObjectURL(await blob()),a=document.createElement('a');a.href=url;a.download='SY-01-report-'+new Date().toISOString().replace(/[:.]/g,'-')+'.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);status.textContent='PNG EXPORTED';}
+      catch(e){status.textContent='EXPORT FAILED · TRY AGAIN';}
+    };
+    root.querySelector('#report-restart').onclick=()=>{soundManager.playClick();this.confirmRestart();};
   }
 
   createGuidance() {
@@ -332,40 +315,44 @@ class UIManager {
       panel.classList.toggle('active');
     });
 
-    // panel content
-    this.settingsPanel = createDiv(`
-      <div class="setting-header">SIMULATION PARAMETERS</div>
-      
-      <div class="setting-group">
-        <label class="setting-label">Prey Reproduction Rate</label>
-        <input type="range" class="setting-slider pointer-events-auto" min="0" max="100" value="15" onchange="simulation.updateConfig('preyRate', this.value)">
-      </div>
-      
-      <div class="setting-group">
-        <label class="setting-label">Predator Birth Cooldown</label>
-        <input type="range" class="setting-slider pointer-events-auto" min="1" max="10" value="2" onchange="simulation.updateConfig('predHunt', this.value)">
-      </div>
-      
-      <div class="setting-group">
-        <label class="setting-label">Mutation Rate</label>
-        <input type="range" class="setting-slider pointer-events-auto" min="0" max="100" value="20" onchange="simulation.updateConfig('mutation', this.value)">
-      </div>
-
-      <div class="setting-header" style="margin-top: 24px;">AUDIO LEVELS</div>
-
-      <div class="setting-group">
-        <label class="setting-label">Music Volume</label>
-        <input type="range" id="music-slider" class="setting-slider pointer-events-auto" min="0" max="100" value="30" onchange="simulation.updateConfig('musicVol', this.value)">
-      </div>
-
-      <div class="setting-group">
-        <label class="setting-label">SFX Volume</label>
-        <input type="range" class="setting-slider pointer-events-auto" min="0" max="100" value="60" onchange="simulation.updateConfig('sfxVol', this.value)">
-      </div>
-    `);
+    // Values correspond to actual runtime parameters, not arbitrary slider indices.
+    this.settingsSpecs=[
+      {key:'preyInterval',label:'Prey birth cooldown',min:5,max:45,step:.1,value:Config.sim.prey.reproduction.interval-Config.sim.prey.reproduction.chance*400,unit:'s',digits:1},
+      {key:'predHunt',label:'Predator birth cooldown',min:8,max:60,step:.1,value:Config.sim.predator.breedingInterval,unit:'s',digits:1},
+      {key:'mutation',label:'Mutation rate',min:0,max:100,step:1,value:Config.sim.mutationRate*100,unit:'%',digits:0},
+      {key:'attackDamage',label:'Predator attack damage',min:10,max:75,step:1,value:Config.sim.predator.attackDamage,unit:' HP',digits:0},
+      {key:'predSprint',label:'Predator sprint multiplier',min:1,max:2.5,step:.01,value:Config.sim.predator.burstSpeedMultiplier,unit:'×',digits:2},
+      {key:'foodGrowth',label:'Food growth rate',min:.25,max:3,step:.05,value:Config.sim.foodGrowthMultiplier,unit:'×',digits:2},
+      {key:'foodDecay',label:'Food decay rate',min:.25,max:3,step:.05,value:Config.sim.foodDecayMultiplier,unit:'×',digits:2},
+      {key:'musicVol',label:'Music volume',min:0,max:100,step:1,value:Config.audio.musicVolume*100,unit:'%',digits:0},
+      {key:'sfxVol',label:'SFX volume',min:0,max:100,step:1,value:Config.audio.sfxVolume*100,unit:'%',digits:0}
+    ];
+    const controls=this.settingsSpecs.map(s=>`<div class="setting-group">
+      <label class="setting-label" for="${s.key==='musicVol'?'music-slider':'setting-'+s.key}"><span>${s.label}</span><output id="value-${s.key}">${s.value.toFixed(s.digits)}${s.unit}</output></label>
+      <input id="${s.key==='musicVol'?'music-slider':'setting-'+s.key}" type="range" class="setting-slider pointer-events-auto" min="${s.min}" max="${s.max}" step="${s.step}" value="${s.value}" data-setting="${s.key}">
+    </div>`);
+    this.settingsPanel=createDiv('<div class="setting-header">SIMULATION PARAMETERS</div>'+controls.slice(0,7).join('')+'<div class="setting-header">AUDIO LEVELS</div>'+controls.slice(7).join('')+'<button type="button" class="setting-reset"><i class="ph ph-arrow-counter-clockwise"></i> RESET TO DEFAULT</button>');
     this.settingsPanel.class('settings-panel pointer-events-auto');
     this.settingsPanel.parent(this.uiContainer);
-    
+    const root=this.settingsPanel.elt;
+    const apply=(s,input)=>{
+      const value=Number(input.value);
+      if(!Number.isFinite(value))return;
+      root.querySelector('#value-'+s.key).textContent=value.toFixed(s.digits)+s.unit;
+      simulation.updateConfig(s.key,value);
+    };
+    for(const s of this.settingsSpecs){
+      const input=root.querySelector('[data-setting="'+s.key+'"]');
+      input.addEventListener('input',()=>apply(s,input));
+    }
+    root.querySelector('.setting-reset').addEventListener('click',()=>{
+      for(const s of this.settingsSpecs){
+        const input=root.querySelector('[data-setting="'+s.key+'"]');
+        input.value=s.value;apply(s,input);
+      }
+      soundManager.playClick();
+    });
+
     // initialize slider state if already muted
     setTimeout(() => {
         if (soundManager && soundManager.isMusicMuted) {
@@ -583,7 +570,7 @@ class UIManager {
     if (pPred) pPred.innerText = predatorCount;
     if (pTime) pTime.innerText = timerStr;
     if (pGen) pGen.innerText = (window.simulation && window.simulation.maxGenerations) || 1;
-    if (pMutation) pMutation.innerText = (Config.sim.mutationRate || 0.2).toFixed(2);
+    if (pMutation) pMutation.innerText = (Config.sim.mutationRate ?? 0.2).toFixed(2);
     
     // update samples display
     if (window.simulation && window.simulation.userSamples) {
@@ -605,13 +592,12 @@ class UIManager {
   }
 
   showCinematicEnd(data) {
-    const overlay = document.getElementById('cinematic-overlay');
-    if (overlay) {
-        document.getElementById('final-time').innerText = data.time || "00:00";
-        document.getElementById('peak-pop').innerText = data.peak || "0";
-        document.getElementById('generation-count').innerText = data.generations || "0";
-        overlay.classList.add('visible');
-    }
+    const overlay=document.getElementById('cinematic-overlay');
+    if(!overlay)return;
+    this.reportData=ScientificReport.collect(simulation);
+    ScientificReport.render(overlay.querySelector('#sy-report-image'),this.reportData);
+    overlay.querySelector('#report-status').textContent='';
+    overlay.classList.add('visible');overlay.scrollTop=0;
   }
 
   updateVisibility(state) {
@@ -655,6 +641,7 @@ class UIManager {
     const colors = Config.theme[this.theme];
     document.body.style.backgroundColor = colors.background;
     document.body.style.color = colors.text;
+    if(this.settingsPanel){this.settingsPanel.elt.style.setProperty('--settings-bg',colors.background);this.settingsPanel.elt.style.setProperty('--settings-fg',colors.text);this.settingsPanel.elt.style.setProperty('--settings-muted',colors.ui);}
     
     // update overlays cinematic and about
     const overlays = ['cinematic-overlay', 'about-overlay'];

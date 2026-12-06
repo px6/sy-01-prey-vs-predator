@@ -33,6 +33,8 @@ const Config = {
   },
 
   sim: {
+    foodGrowthMultiplier: 1,
+    foodDecayMultiplier: 1,
     mutationRate: 0.2, // global
     prey: {
       startCount: { min: 90, max: 121 },
@@ -77,7 +79,12 @@ const Config = {
           chanceMassive: 1.0
       },
       reproduceThreshold: 2,
-      breedingInterval: 24,
+      breedingInterval: 18,
+      breedingEnergy: 68,
+      breedingCost: 18,
+      courtshipDuration: 1.2,
+      mateSearchRadius: 180,
+      birthEnergy: 36,
       attackDamage: 42,
       attackInterval: .55,
       reproduceChance: 0.4
@@ -131,7 +138,7 @@ const Config = {
     sfxVolume: 0.6,
     despawnThreshold: 15,
     spawnVolumeBoost: 1.0,
-    despawnVolumeBoost: 0.2,
+    despawnVolumeBoost: 0.65,
     killVolumeBoost: 1.0,
     tapVolumeBoost: 1.0,
     clickVolumeBoost: 2.0,

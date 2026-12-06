@@ -1,8 +1,8 @@
 // Observational model: does not modify any agent or population.
 class Ecology {
-  constructor(){this.history=[];this.births={prey:0,predator:0};this.introductions={prey:0,predator:0};this.next=0;this.reference=null;}
-  sample(s){
-    if(s.timer+1e-8<this.next)return;
+  constructor(){this.history=[];this.births={prey:0,predator:0};this.introductions={prey:0,predator:0};this.next=0;this.reference=null;this.reportHistory=[];this.reportStride=1;this.nextReport=0;this.foodIntegral=0;this.foodDuration=0;}
+  sample(s,force=false){
+    if(!force&&s.timer+1e-8<this.next)return;
     const p=s.prey.length,h=s.predators.length,food=s.environment.food;
     const biomass=food.reduce((n,f)=>n+f.amount,0),capacity=food.reduce((n,f)=>n+f.capacity,0);
     const K=Math.max(1,Math.min(Config.sim.prey.reproduction.cap,food.length*1.5));
@@ -15,7 +15,15 @@ class Ecology {
       this.reference.p=Math.max(0,x+step*(alpha*x*(1-x/K)-beta*x*y));
       this.reference.h=Math.max(0,y+step*(delta*x*y-gamma*y));
     }
-    const row={t:s.timer,p,h,food:capacity?biomass/capacity:0,K,referenceP:this.reference.p,referenceH:this.reference.h,birthP:this.births.prey,birthH:this.births.predator,kills:s.mortality.prey.predation||0,deathH:Object.values(s.mortality.predator).reduce((a,b)=>a+b,0)};
-    this.history.push(row);if(this.history.length>600)this.history.shift();this.next=s.timer+1;
+    const row={gen:s.maxGenerations,t:s.timer,p,h,food:capacity?biomass/capacity:0,K,referenceP:this.reference.p,referenceH:this.reference.h,birthP:this.births.prey,birthH:this.births.predator,kills:s.mortality.prey.predation||0,deathH:Object.values(s.mortality.predator).reduce((a,b)=>a+b,0)};
+    if(previous&&dt>0){this.foodIntegral+=(previous.food+row.food)*.5*dt;this.foodDuration+=dt;}
+    if(previous&&Math.abs(previous.t-row.t)<1e-8)this.history[this.history.length-1]=row;else this.history.push(row);
+    if(this.history.length>600)this.history.shift();
+    if(force||row.t+1e-8>=this.nextReport){
+      if(this.reportHistory.at(-1)?.t===row.t)this.reportHistory[this.reportHistory.length-1]=row;else this.reportHistory.push(row);
+      if(this.reportHistory.length>1800){this.reportHistory=this.reportHistory.filter((_,i)=>i%2===0);this.reportStride*=2;}
+      this.nextReport=row.t+this.reportStride;
+    }
+    this.next=s.timer+1;
   }
 }
