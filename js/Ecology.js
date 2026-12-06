@@ -38,21 +38,27 @@ class Ecology {
     const distance=(a,b)=>Math.sqrt(a.reduce((sum,v,i)=>sum+(v-b[i])**2,0)/keys.length);
     const centroid=vs=>keys.map((_,i)=>vs.reduce((s,v)=>s+v[i],0)/vs.length);
     // Deterministic greedy clustering, bounded by population; clusters are not taxa.
-    const clusters=[];
+    const clusters=[],members=[];
     for(const v of vectors){
       let best=null,d=.12;
       for(const c of clusters){const dd=distance(v,c.center);if(dd<d){best=c;d=dd;}}
-      if(!best){clusters.push({size:1,center:v.slice()});continue;}
+      if(!best){best={size:1,center:v.slice()};clusters.push(best);members.push(best);continue;}
+      members.push(best);
       best.size++;
       for(let i=0;i<keys.length;i++)best.center[i]+=(v[i]-best.center[i])/best.size;
     }
     const regions=[...groups].filter(([,vs])=>vs.length>=3).map(([region,vs])=>({region,size:vs.length,center:centroid(vs)}));
     let divergence=0;
     for(let i=0;i<regions.length;i++)for(let j=i+1;j<regions.length;j++)divergence=Math.max(divergence,distance(regions[i].center,regions[j].center));
-    return {population:n,diversity:n?keys.reduce((s,k)=>s+traits[k].normalizedSD,0)/keys.length:0,traits,clusters:clusters.sort((a,b)=>b.size-a.size).map(c=>({size:c.size,centroid:Object.fromEntries(keys.map((k,i)=>[k,c.center[i]]))})),regionalDivergence:regions.length>=2?divergence:null,regions};
+    clusters.sort((a,b)=>b.size-a.size);
+    const ranks=new Map(clusters.map((c,i)=>[c,i+1]));
+    const assignments=Object.fromEntries(list.map((a,i)=>[a.agentId,ranks.get(members[i])]));
+    return {assignments,population:n,diversity:n?keys.reduce((s,k)=>s+traits[k].normalizedSD,0)/keys.length:0,traits,clusters:clusters.map(c=>({size:c.size,centroid:Object.fromEntries(keys.map((k,i)=>[k,c.center[i]]))})),regionalDivergence:regions.length>=2?divergence:null,regions};
   }
   sampleGenetics(s){
     const row={t:s.timer,prey:Ecology.genetics(s.prey,s.environment.w,s.environment.h),predators:Ecology.genetics(s.predators,s.environment.w,s.environment.h)};
+    this.clusterAssignments={prey:row.prey.assignments,predator:row.predators.assignments};
+    delete row.prey.assignments;delete row.predators.assignments;
     this.geneticHistory.push(row);if(this.geneticHistory.length>360)this.geneticHistory.shift();
     this.nextGeneticSample=s.timer+5;
   }

@@ -179,7 +179,7 @@ class UIManager {
       </div>
       <div style="border-top:1px solid #8883;padding-top:8px;font-size:9px;letter-spacing:.6px">POPULATION HISTORY · 10 MIN</div>
       <svg id="ecology-chart" viewBox="0 0 160 55" width="160" height="55" style="display:block;overflow:visible"><path id="eco-prey" fill="none" stroke-width="1.5"/><path id="eco-pred" fill="none" stroke-width="1.5"/></svg>
-      <div id="eco-info" style="font-size:9px;opacity:.7"></div><div id="eco-genetics" style="font-size:9px;opacity:.7;margin-top:5px"></div>
+      <div class="sy-food-chart-label">FOOD AVAILABILITY <span id="eco-food-value">0%</span></div><svg id="ecology-food-chart" viewBox="0 0 160 30" width="160" height="30" role="img" aria-label="Food availability history"><path id="eco-food-area" fill="currentColor" opacity=".07"/><path id="eco-food" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="1.2"/></svg><div id="eco-info" style="font-size:9px;opacity:.7"></div><div id="eco-genetics" style="font-size:9px;opacity:.7;margin-top:5px"></div>
     `);
     this.statsCard.class('stats-card pointer-events-auto');
     this.statsCard.parent(this.uiContainer);
@@ -335,7 +335,7 @@ class UIManager {
       <label class="setting-label" for="${s.key==='musicVol'?'music-slider':'setting-'+s.key}"><span>${s.label}</span><output id="value-${s.key}">${s.value.toFixed(s.digits)}${s.unit}</output></label>
       <input id="${s.key==='musicVol'?'music-slider':'setting-'+s.key}" type="range" class="setting-slider pointer-events-auto" min="${s.min}" max="${s.max}" step="${s.step}" value="${s.value}" data-setting="${s.key}">
     </div>`);
-    this.settingsPanel=createDiv('<div class="setting-header">SIMULATION PARAMETERS</div>'+controls.slice(0,7).join('')+'<div class="setting-header">AUDIO LEVELS</div>'+controls.slice(7).join('')+'<div class="setting-header setting-research-header">RESEARCH</div><button type="button" class="setting-action" data-research><i class="ph ph-flask"></i><span>EXPERIMENT / EXPORT</span><i class="ph ph-caret-right"></i></button><button type="button" class="setting-reset"><i class="ph ph-arrow-counter-clockwise"></i> RESET TO DEFAULT</button>');
+    this.settingsPanel=createDiv('<div class="setting-header">SIMULATION PARAMETERS</div>'+controls.slice(0,7).join('')+'<div class="setting-header">AUDIO LEVELS</div>'+controls.slice(7).join('')+'<div class="setting-header setting-research-header">OBSERVATION</div><label class="sy-overlay-label" for="sy-observation-mode">Map overlay</label><select id="sy-observation-mode" class="sy-overlay-select"><option value="none">Off</option><option value="communities">Communities</option><option value="specializations">Specializations</option><option value="family">Selected family</option><option value="genetics">Genetic clusters</option></select><div class="sy-overlay-help" id="sy-overlay-help">Original map appearance.</div><div class="setting-header setting-research-header">RESEARCH</div><button type="button" class="setting-action" data-research><i class="ph ph-flask"></i><span>EXPERIMENT / EXPORT</span><i class="ph ph-caret-right"></i></button><button type="button" class="setting-reset"><i class="ph ph-arrow-counter-clockwise"></i> RESET TO DEFAULT</button>');
     this.settingsPanel.class('settings-panel pointer-events-auto');
     this.settingsPanel.parent(this.uiContainer);
     const root=this.settingsPanel.elt;
@@ -357,6 +357,14 @@ class UIManager {
       soundManager.playClick();
     });
 
+    const overlay=root.querySelector('#sy-observation-mode');
+    if(overlay)overlay.onchange=()=>{
+      simulation.observationMode=overlay.value;
+      const descriptions={none:'Original map appearance.',communities:'H = herd · P = pack. Matching rings identify groups.',specializations:'D defender · E explorer · G guardian · F gatherer · H hunter · S scout · B builder.',family:'Select an agent in inspection mode. P parents · GP grandparents · C offspring.',genetics:'G prey · g predator. Cluster ranks update every five simulated seconds.'};
+      root.querySelector('#sy-overlay-help').textContent=descriptions[overlay.value];
+      try{soundManager.playClick();}catch(e){}
+      if(simulation.isPaused)redraw();
+    };
     root.querySelector('[data-research]').onclick=()=>this.openResearch();
     // initialize slider state if already muted
     setTimeout(() => {
@@ -468,23 +476,26 @@ class UIManager {
     for(const child of Array.from(card.children).slice(2))details.appendChild(child);
     card.appendChild(details);
     const expand=document.createElement('button');expand.className='sy-stats-expand';expand.type='button';expand.textContent='DETAILS +';expand.setAttribute('aria-expanded','false');expand.setAttribute('aria-controls',details.id);card.appendChild(expand);
-    this.bindStatsExpansion(card,details,expand);
+    this.bindStatsExpansion(card,details,expand,!mobileControls());
     this.touchBar.elt.dataset.hint='SELECT A SPECIES';
     this.touchUrl=createDiv('<a href="https://simulation01.vrsm.cc">simulation01.vrsm.cc</a>');this.touchUrl.class('sy-touch-url pointer-events-auto');this.touchUrl.parent(this.uiContainer);
     this.guidanceDiv?.elt?.classList.add('sy-desktop-guide');
     this.footerDiv?.elt?.classList.add('sy-desktop-footer');
   }
 
-  bindStatsExpansion(card,details,button){
-    let open=false,lastPointer=-Infinity;
-    const toggle=()=>{
-      open=!open;card.classList.toggle('expanded',open);
-      button.textContent=open?'DETAILS −':'DETAILS +';
+  bindStatsExpansion(card,details,button,initialOpen=false){
+    let open=initialOpen,lastPointer=-Infinity;
+    const sync=()=>{
+      card.classList.toggle('expanded',open);
+      button.textContent=open?'COMPACT −':'EXPAND +';
       button.setAttribute('aria-expanded',String(open));
       details.dataset.open=String(open);
+    };
+    const toggle=()=>{
+      open=!open;sync();
       try{soundManager.playClick();}catch(e){console.warn(e);}
     };
-    details.dataset.open='false';
+    sync();
     button.addEventListener('pointerdown',e=>{e.stopPropagation();});
     button.addEventListener('pointerup',e=>{if(e.button>0||e.isPrimary===false)return;e.preventDefault();e.stopPropagation();lastPointer=performance.now();toggle();});
     button.addEventListener('click',e=>{e.stopPropagation();if(performance.now()-lastPointer<700)return;toggle();});
@@ -664,7 +675,11 @@ class UIManager {
       el.setAttribute('stroke',Config.theme[Config.theme.current].agents[species][0]);
       el.setAttribute('d',history.map((r,i)=>(i?'L':'M')+((r.t-start)/span*160).toFixed(1)+' '+(54-r[key]/peak*52).toFixed(1)).join(' '));
     }
-    const info=document.getElementById('eco-info');if(info)info.textContent='FOOD '+Math.round(last.food*100)+'% · KILLS '+last.kills;
+    const foodPath=history.map((r,i)=>(i?'L':'M')+((r.t-start)/span*160).toFixed(1)+' '+(29-Math.max(0,Math.min(1,r.food))*28).toFixed(1)).join(' ');
+    document.getElementById('eco-food')?.setAttribute('d',foodPath);
+    document.getElementById('eco-food-area')?.setAttribute('d',foodPath+' L'+((last.t-start)/span*160).toFixed(1)+' 30 L0 30 Z');
+    const foodValue=document.getElementById('eco-food-value');if(foodValue)foodValue.textContent=Math.round(last.food*100)+'%';
+    const info=document.getElementById('eco-info');if(info)info.textContent='KILLS '+last.kills;
     const genetics=simulation.ecology.geneticHistory.at(-1),node=document.getElementById('eco-genetics');if(node&&genetics)node.textContent='GENETIC DIVERSITY · PREY '+(genetics.prey.diversity*100).toFixed(1)+'% / PRED '+(genetics.predators.diversity*100).toFixed(1)+'%';
   }
 

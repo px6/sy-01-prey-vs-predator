@@ -363,6 +363,38 @@ class Simulation {
       ctx.ellipse(x,y,r*(1+.09*chew),r*(1-.07*chew),m.angle,0,Math.PI*2);ctx.fill();
     }
     ctx.restore();
+    this.drawObservation(ctx);
+  }
+
+  static observationModes=['none','communities','specializations','family','genetics'];
+  observationItems(mode,selected=null){
+    if(!Simulation.observationModes.includes(mode)||mode==='none')return [];
+    const items=[],palette=['#467aab','#ad7049','#578e76','#9b6aa2','#a49a47','#65949e','#b16c82','#777f98'];
+    const roles={Defender:['D',0],Explorer:['E',1],Guardian:['G',2],Gatherer:['F',3],Hunter:['H',4],Scout:['S',5],Builder:['B',6]};
+    const tree=mode==='family'&&selected?this.familyTree(selected.agentId):null;
+    const relatives=new Map();
+    if(tree){for(const r of tree.grandparents)relatives.set(r.id,'GP');for(const r of tree.parents)relatives.set(r.id,'P');for(const r of tree.children)relatives.set(r.id,'C');relatives.set(tree.record.id,'SELF');}
+    for(const [species,list] of [['prey',this.prey],['predator',this.predators]])for(const a of list){
+      if(a.removed)continue;
+      let label,color;
+      if(mode==='communities'&&a.communityId){label=(species==='prey'?'H':'P')+a.communityId;color=palette[(a.communityId-1)%palette.length];}
+      if(mode==='specializations'){const role=roles[a.specialization];if(role){label=role[0];color=palette[role[1]];}}
+      if(mode==='family'&&relatives.has(a.agentId)){label=relatives.get(a.agentId);color=palette[label==='SELF'?0:label==='C'?2:1];}
+      if(mode==='genetics'){const id=this.ecology.clusterAssignments?.[species]?.[a.agentId];if(id){label=(species==='prey'?'G':'g')+id;color=palette[(id-1+(species==='predator'?4:0))%palette.length];}}
+      if(label)items.push({agent:a,label,color});
+    }
+    return items;
+  }
+  drawObservation(ctx){
+    const mode=this.observationMode||'none';if(mode==='none'||this.state!==2)return;
+    const selected=typeof inspector!=='undefined'?inspector.selected:null;
+    const items=this.observationItems(mode,selected);
+    ctx.save();ctx.lineWidth=1;ctx.font='9px Arial';ctx.textAlign='center';ctx.textBaseline='bottom';
+    if(mode==='family'&&selected&&!selected.removed){ctx.strokeStyle=Config.theme[Config.theme.current].text;ctx.globalAlpha=.22;ctx.setLineDash([3,5]);ctx.beginPath();for(const item of items){if(item.agent===selected)continue;ctx.moveTo(selected.position.x,selected.position.y);ctx.lineTo(item.agent.position.x,item.agent.position.y);}ctx.stroke();ctx.setLineDash([]);}
+    // Rings remain visible at high population; labels are limited to avoid clutter.
+    const labels=items.length<=160;
+    for(const {agent:a,label,color} of items){const x=a.position.x,y=a.position.y,r=a.size/2+3;ctx.strokeStyle=color;ctx.globalAlpha=.75;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.stroke();if(labels||a===selected||mode==='family'){ctx.fillStyle=Config.theme[Config.theme.current].text;ctx.globalAlpha=.8;ctx.fillText(label,x,y-r-2);}}
+    ctx.restore();
   }
 
   resolveGroupDefense(){
