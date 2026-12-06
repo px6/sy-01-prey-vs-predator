@@ -8,6 +8,7 @@ class LifeCycle {
     // Founders and observer samples enter as young adults; biological offspring start at birth.
     if(!dna)a.birthTime-=a.lifespan*.30;
     a.sex=random()<.5?'F':'M';a.stress=0;a.mateTarget=null;a.courtshipStart=null;a.pregnancy=null;a.nextMateScan=simulation.timer+random(.1,.8);a.nextFertilityCheck=0;a.effectiveFertility=0;
+    a.bornInSimulation=!!dna;a.maturationRecorded=false;a.nutritionReceived=0;a.nutritionProvided=0;
     a.parentAgents=[];a.dependentChildren=[];a.nextDevelopment=-Infinity;
     a.nextFamilyTransfer=0;a.explorationTarget=null;a.nextExplore=0;
     this.update(a,true);
@@ -25,6 +26,7 @@ class LifeCycle {
     a.experience=Math.min(1,age/Math.max(1,a.lifespan*.8));
     a.explorationDrive=this.curve(u,[[0,.2],[.10,.75],[.30,1],[.60,.55],[1,.20]]);
     a.fertility=u<.25||u>=.90?0:this.curve(u,[[.25,.65],[.40,1],[.70,.85],[.90,0]]);
+    if(a.bornInSimulation&&!a.maturationRecorded&&u>=.25){a.maturationRecorded=true;const key=a instanceof Predator?'predator':'prey';if(simulation.ecology?.matured)simulation.ecology.matured[key]++;}
     a.nextDevelopment=t+.5;
   }
   static reproductionConfig(a){
@@ -113,8 +115,8 @@ class LifeCycle {
       a.nextFamilyTransfer=t+1;
       a.dependentChildren=a.dependentChildren.filter(c=>!c.removed&&c.ageFraction<.25);
       for(const c of a.dependentChildren){
-        if(a.energy>(a instanceof Predator?65:78)&&c.energy<65&&Math.hypot(a.position.x-c.position.x,a.position.y-c.position.y)<35&&!simulation.environment.blocked(a.position,c.position)){
-          const amount=Math.min(a instanceof Predator?5:3,a.energy-(a instanceof Predator?65:78),65-c.energy);a.energy-=amount;c.energy+=amount;
+        if(a.energy>(a instanceof Predator?58:70)&&c.energy<75&&Math.hypot(a.position.x-c.position.x,a.position.y-c.position.y)<35&&!simulation.environment.blocked(a.position,c.position)){
+          const amount=Math.min(a instanceof Predator?7:4,a.energy-(a instanceof Predator?58:70),75-c.energy);a.energy-=amount;c.energy+=amount;a.nutritionProvided+=amount;c.nutritionReceived+=amount;
           const m=a.memory.at(-1);if(m)c.remember(m.x,m.y,m.kind,m.value);
         }
       }
@@ -124,7 +126,7 @@ class LifeCycle {
     const relatives=a.ageFraction<.25?a.parentAgents:a.dependentChildren;
     let target=null,best=Infinity;
     for(const b of relatives){if(b.removed)continue;const d=(a.position.x-b.position.x)**2+(a.position.y-b.position.y)**2;if(d<best&&!simulation.environment.blocked(a.position,b.position)){target=b;best=d;}}
-    if(!target||best<18**2||best>180**2)return false;
+    if(!target||best<12**2||best>180**2)return false;
     a.applyForce(createVector(target.position.x-a.position.x,target.position.y-a.position.y).setMag(a.speed*.65).sub(a.velocity).limit(.20));
     a.behavior=a.ageFraction<.25?'Following parent':'Attending offspring';
     return true;

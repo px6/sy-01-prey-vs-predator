@@ -27,7 +27,7 @@ class Prey extends Agent {
     if(this.removed)return;
     LifeCycle.update(this);
     const age=simulation.timer-this.birthTime;
-    if(age>this.lifespan || !this.metabolize(.22)){simulation.recordDeath('prey',age>this.lifespan?'age':this.health<=0?'injury':'starvation');this.die(preyArray);return;}
+    if(age>this.lifespan || !this.metabolize(.22)){simulation.recordDeath('prey',age>this.lifespan?'age':this.health<=0?'injury':'starvation',this);this.die(preyArray);return;}
     this.behavior='Exploring';
     this.feedingOn=null;
     if(this.energy<76)this.hungry=true;

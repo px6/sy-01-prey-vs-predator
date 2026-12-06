@@ -133,7 +133,7 @@ class Simulation {
     loop();
   }
   
-  recordDeath(species,cause){this.mortality[species][cause]=(this.mortality[species][cause]||0)+1;}
+  recordDeath(species,cause,agent=null){this.mortality[species][cause]=(this.mortality[species][cause]||0)+1;if(agent?.bornInSimulation&&!agent.maturationRecorded&&agent.ageFraction<.25)this.ecology.juvenileDeaths[species]++;}
 
   resetStats() {
       this.ecology=new Ecology();
@@ -279,7 +279,7 @@ class Simulation {
 
       if (targetList && targetList.length > 0) {
           const index = floor(random(targetList.length));
-          this.recordDeath(targetList===this.prey?'prey':'predator','observer');
+          this.recordDeath(targetList===this.prey?'prey':'predator','observer',targetList[index]);
           LifeCycle.release(targetList[index]);targetList[index].removed=true;targetList[index].deathTime=this.timer;
           targetList.splice(index, 1);
           soundManager.playKill();

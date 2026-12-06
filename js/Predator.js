@@ -32,19 +32,20 @@ class Predator extends Agent {
     this.agingDelay=(this.agingDelay||0)+(1-balance.aging)/60;
     LifeCycle.update(this);
     const age=simulation.timer-this.birthTime-(this.agingDelay||0);
-    if(age>this.lifespan || !this.metabolize(.32,balance.metabolism)){simulation.recordDeath('predator',age>this.lifespan?'age':this.health<=0?'injury':'starvation');this.die(predators);return;}
+    if(age>this.lifespan || !this.metabolize(.32,balance.metabolism)){simulation.recordDeath('predator',age>this.lifespan?'age':this.health<=0?'injury':'starvation',this);this.die(predators);return;}
     this.behavior='Exploring';
     LifeCycle.updateReproductiveHealth(this,this.health<55||simulation.timer-this.lastInjury<2);
     LifeCycle.pregnancyStep(this);
     if(simulation.timer<(this.chewUntil||0)){
       LifeCycle.release(this);this.huntTarget=null;this.behavior='Feeding';this.velocity.mult(0);this.acceleration.mult(0);this.stamina=Math.min(Config.sim.predator.stamina.max,this.stamina+1/60);
-      simulation.environment.resolve(this);return;
+      LifeCycle.family(this);simulation.environment.resolve(this);return;
     }
     const scores=this.motivations(true,false,balance);
     const desperate=this.energy<35;
     const wantsHunt=desperate||this.energy<balance.hunt;
     // Local competition for the same prey is costly; avoid redundant attacks when fed.
-    const canHunt=wantsHunt&&simulation.timer-this.lastMealTime>(desperate?1.2:balance.rest);
+    const supportedJuvenile=this.ageFraction<.25&&this.energy>=25&&this.parentAgents.some(p=>!p.removed&&p.energy>58&&Math.hypot(p.position.x-this.position.x,p.position.y-this.position.y)<70&&!simulation.environment.blocked(this.position,p.position));
+    const canHunt=wantsHunt&&!supportedJuvenile&&simulation.timer-this.lastMealTime>(desperate?1.2:balance.rest);
     const allowed=['reproduction','rest','family','exploration','social'];if(canHunt)allowed.unshift('food');
     const intent=desperate&&canHunt?'food':this.chooseMotivation(scores,allowed);this.motivation=intent;
     if(!desperate&&intent==='reproduction'&&LifeCycle.mateStep(this)){this.huntTarget=null;}
@@ -117,7 +118,7 @@ class Predator extends Agent {
     victim.health-=Math.max(8,Config.sim.predator.attackDamage*Math.max(this.energy<35?1:0,simulation.ecology.balance?.effort??1)*strength/(.7+defense*.45));victim.lastInjury=t;victim.injurySlowUntil=t+1.4;
     const away=p5.Vector.sub(victim.position,this.position);
     if(away.mag()>.001)victim.applyForce(away.setMag(.35));
-    if(victim.health<=0){simulation.recordDeath('prey','predation');this.eat(preyArray,index);}
+    if(victim.health<=0){simulation.recordDeath('prey','predation',victim);this.eat(preyArray,index);}
   }
 
   eat(preyArray, index) {

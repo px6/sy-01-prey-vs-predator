@@ -1,6 +1,6 @@
 // Observational model: does not modify any agent or population.
 class Ecology {
-  constructor(){this.history=[];this.births={prey:0,predator:0};this.introductions={prey:0,predator:0};this.next=0;this.reference=null;this.reportHistory=[];this.reportStride=1;this.nextReport=0;this.foodIntegral=0;this.foodDuration=0;}
+  constructor(){this.history=[];this.births={prey:0,predator:0};this.matured={prey:0,predator:0};this.juvenileDeaths={prey:0,predator:0};this.introductions={prey:0,predator:0};this.next=0;this.reference=null;this.reportHistory=[];this.reportStride=1;this.nextReport=0;this.foodIntegral=0;this.foodDuration=0;}
   // Experimental population feedback, not a fitted ecological law.
   // Smooth the response over 5 simulated seconds to avoid abrupt behavioral switches.
   static pressure(prey,predators){
@@ -32,7 +32,7 @@ class Ecology {
       this.reference.p=Math.max(0,x+step*(alpha*x*(1-x/K)-beta*x*y));
       this.reference.h=Math.max(0,y+step*(delta*x*y-gamma*y));
     }
-    const row={gen:s.maxGenerations,t:s.timer,p,h,food:capacity?biomass/capacity:0,K,referenceP:this.reference.p,referenceH:this.reference.h,birthP:this.births.prey,birthH:this.births.predator,kills:s.mortality.prey.predation||0,deathH:Object.values(s.mortality.predator).reduce((a,b)=>a+b,0)};
+    const row={gen:s.maxGenerations,t:s.timer,p,h,food:capacity?biomass/capacity:0,K,referenceP:this.reference.p,referenceH:this.reference.h,birthP:this.births.prey,birthH:this.births.predator,matureP:this.matured.prey,matureH:this.matured.predator,juvenileDeathP:this.juvenileDeaths.prey,juvenileDeathH:this.juvenileDeaths.predator,kills:s.mortality.prey.predation||0,deathH:Object.values(s.mortality.predator).reduce((a,b)=>a+b,0)};
     if(previous&&dt>0){this.foodIntegral+=(previous.food+row.food)*.5*dt;this.foodDuration+=dt;}
     if(previous&&Math.abs(previous.t-row.t)<1e-8)this.history[this.history.length-1]=row;else this.history.push(row);
     if(this.history.length>600)this.history.shift();
