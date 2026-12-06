@@ -13,6 +13,8 @@
 
 SY-01 is an interactive agent-based ecological simulation by [Pax Red](https://pax.red/). Observe autonomous prey and predators as they inherit traits, adapt through experience, compete for resources and develop social relationships.
 
+<sub>Project inception: 2023 · First public release: 2025</sub>
+
 ## Simulation in motion
 
 <p align="center"><a href="preview/simulation-clean.mp4"><img src="preview/screenshots/simulation-clean.jpg" alt="Watch the SY-01 simulation in motion" width="100%"></a></p>
