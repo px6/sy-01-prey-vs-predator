@@ -2,6 +2,24 @@
 
 Significant changes to SY-01 are documented here. V2 is published as an experimental preview; the original V1 release remains available on main.
 
+## [Unreleased]
+
+### Adaptive ecology
+- Add local reproductive adaptation and individual predator conservation with smoothed responses and condition-dependent costs.
+- Extend baseline lifespans, shorten reproductive cooldowns, increase predator mate-search radius, reduce attack damage and increase movable object density.
+
+### Experimental research
+- Record seeds for ordinary runs, initial conditions, first extinction and selected runtime parameter edits.
+- End runs at the first species extinction and distinguish observer-induced termination from natural extinction.
+- Add species-specific reproductive restrictions, mate-search outcomes, conceptions and adaptive telemetry.
+- Extend JSON research exports with extinction and reproductive diagnostics.
+
+### Reports and interface
+- Add high-resolution A4-proportioned landscape and portrait reports with reproductive diagnostics and separate image/text clipboard actions.
+- Add collapsible intervention controls, placement guidance and hold-to-remove-all functionality.
+- Update research documentation; previously published measurements remain historical.
+- Long-duration and runtime regression validation of these changes remains outstanding.
+
 ## [2.0.0-preview] — 2026-12-06
 
 ### Core engine

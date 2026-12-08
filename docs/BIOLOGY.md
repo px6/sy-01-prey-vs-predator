@@ -50,6 +50,12 @@ Reproduction requires eligible opposite-sex partners, sufficient health and ener
 
 Dependent offspring can receive parental nutrition and follow nearby family members. Juvenile metabolism is reduced relative to mature organisms. These mechanisms influence survival without ensuring it.
 
+## Adaptive reproduction
+
+The default model evaluates local same-species density, resources, energy and stress. Scarcity increases potential fertility and mate-search range when individual condition permits; predators also experience reduced fertility when local prey resources are scarce. Responses are smoothed over an eight-second simulated time constant, and wider searches incur an energy cost. These adjustments do not rewrite inherited alleles, bypass eligibility checks or guarantee reproduction.
+
+Baseline lifespans are 120–200 simulated seconds for prey and 180–300 for predators, before inherited longevity modifiers. Baseline reproductive cooldowns are 12 seconds for prey and 14 seconds for predators; effective fertility modifies the actual waiting requirement. Base mate-search radii are 165 and 260 simulation units respectively.
+
 ## Trade-offs
 
 Energy, health, stamina and stress constrain activity. Inherited speed and strength raise some metabolic costs; higher speed also changes sprint expenditure. Predator meal reserves permit gradual nutritional recovery after feeding. Age, starvation, injury, predation and observer removal can end a life. Learned skills and acquired defensive strength are separate from inherited trait values.

@@ -12,6 +12,10 @@ Hunger, danger, reproduction, exploration, family, social interaction and shelte
 
 Prey forage, flee and seek shelter or partners according to condition. Predators evaluate pursuit targets, travel cost and expected nutritional value, can abandon unsuccessful hunts, and may rest or retreat. Critical hunger can override learned avoidance. Movement and contact are constrained by terrain and energy.
 
+## Local predator conservation
+
+By default, predators estimate nearby prey opportunities within their inherited perception radius. Low opportunity counts gradually increase individual conservation, reducing metabolic expenditure, movement and nominal hunting effort while increasing rest intervals and lowering the energy threshold for initiating hunts. The conservation response is smoothed over eight simulated seconds. Critically hungry predators can still hunt at full effort. The mechanism does not suspend aging or prevent extinction.
+
 ## Social behavior
 
 Repeated voluntary proximity produces bounded, decaying reciprocal bonds. Familiar peers can influence cohesion, alignment and local decisions. Recent observations of food, danger, shelter or hunting can be shared locally. Parent-offspring interactions may transmit observations while preserving their original timestamps.

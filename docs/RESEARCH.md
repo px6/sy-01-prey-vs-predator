@@ -2,11 +2,11 @@
 
 ## Starting an experiment
 
-Open Settings → Research. Enter a seed (integer from 0 to 4,294,967,295) and initial population counts within the configured caps. At least one organism must be requested. Starting the experiment replaces the current run using current simulation settings and viewport dimensions.
+Open Settings → Research. Enter a seed (integer from 0 to 4,294,967,295) and initial population counts within the configured caps. The input accepts at least one requested organism; a run with either species absent ends immediately. Starting the experiment replaces the current run using current simulation settings and viewport dimensions.
 
 ## Observation modes
 
-The population index shows species counts, resource history, generation and other sampled indicators. On mobile, open the analytics drawer. Map modes are mutually exclusive:
+The population index shows species counts, generation and other sampled indicators; resource history is retained in scientific reports. On mobile, open the analytics drawer. Map modes are mutually exclusive:
 
 | Mode | Interpretation |
 |---|---|
@@ -34,7 +34,7 @@ The research dialog provides JSON and separate CSV exports. The end report also 
 
 | Format | Contents |
 |---|---|
-| JSON (schema 1) | Setup, elapsed time, final populations, configuration, birth and maturation counts, mortality, introductions, sampled history, genetic observations, genealogy and living-agent snapshots |
+| JSON (schema 1) | Setup, elapsed time, first extinction, reproductive diagnostics, final populations, configuration, birth and maturation counts, mortality, introductions, sampled history, genetic observations, genealogy and living-agent snapshots |
 | Population CSV | Time, prey/predator counts, food fraction, generations, births, maturation, juvenile deaths, mortality counts and reference trajectories |
 | Genetics CSV | Time, species, population, diversity, regional divergence, cluster count and trait statistics |
 | Genealogy CSV | IDs, parent/child links, generation, times, mutation counts, lineage, death information and recorded traits |
@@ -44,12 +44,22 @@ Time is measured in simulated seconds. Positions and sizes are in simulation pix
 
 CSV compound fields use JSON text within quoted cells; missing values are empty. JSON provides mutation provenance in genealogy. The exported version field currently identifies an earlier alpha label and should not be used as the sole source-revision identifier.
 
+## Reproductive diagnostics
+
+Each species records periodic reproductive-health samples, nominally every 0.5 simulated seconds per organism. Eligibility means no recorded restriction at that sample. Restrictions include immaturity, age-related infertility, pregnancy, health, energy, stress, effective fertility, cooldown, dependent offspring and population cap. Restrictions overlap; percentages need not sum to 100%. Samples are organism-time observations, not counts of unique organisms.
+
+Mate-search attempts, failed searches, kin-only searches, pairings, conceptions and births are recorded separately. Search success does not guarantee conception or delivery. Failed-search percentages use search attempts as the denominator.
+
+Adaptive telemetry includes mean fertility multiplier, mate-range multiplier and local scarcity. Predator conservation telemetry includes mean conservation level, metabolism multiplier, hunting energy threshold, rest interval and effort multiplier. These are sample-weighted model values; emergency hunting can override nominal effort.
+
 ## Visual report
 
-Total extinction ends the run and opens a scientific report. The report summarizes population history, generation progression, mortality, births, introductions and time-weighted food availability. PNG layouts use 1400 × 1400 pixels on desktop and a portrait layout on phones. Browser download and clipboard availability depend on the platform.
+The first extinction of either species ends the run and opens a scientific report. Surviving organisms are retained. The report distinguishes prey extinction, predator extinction, total extinction and observer termination.
+
+PNG reports use A4 proportions: 2970 × 2100 pixels in landscape and 2100 × 2970 pixels in portrait. The visual report includes population, resource and generation histories, mortality, initial parameters and leading reproductive restrictions. COPY REPORT IMAGE copies the rendered PNG; COPY REPORT TEXT provides detailed counts, adaptive averages, seed, initial configuration, final populations and recorded parameter changes. JSON includes first extinction and reproductive diagnostics but does not currently include the runtime parameter-change log. Browser download and clipboard availability depend on the platform.
 
 ## Observer interventions
 
-The initial allocation is 15 prey samples and 5 predator samples. When more than half of a living species reaches its next generation milestone, the observer receives three additional prey samples or two additional predator samples, respectively. Introductions consume samples only when successful. Single-species extinction does not automatically end the run; extinction of both species does. Observer removals and introductions are distinct from natural births and deaths.
+The initial allocation is 15 prey samples and 5 predator samples. When more than half of a living species reaches its next generation milestone, the observer receives three additional prey samples or two additional predator samples, respectively. Introductions consume samples only when successful. The collapsible intervention tray supports random and manual placement. A tap on REMOVE requests random removals using the selected quantity. Holding REMOVE for one second removes all remaining organisms and ends the run. Extinction caused by observer removal is distinguished from natural extinction; observer removals and introductions are distinct from natural births and deaths.
 
 See [experimental methodology](METHODOLOGY.md) before interpreting results.

@@ -31,7 +31,7 @@ SY-01 explores how individual biological traits, local decisions and ecological 
 | Reproduction and lifecycle | Sexual reproduction, pregnancy, maturation and genealogy |
 | Autonomous behavior | Contextual decision-making, individual memory and learned specialization |
 | Social dynamics | Social bonds, communities, cooperative hunting and collective defense |
-| Ecology | Metabolism, renewable resources, predation and resource competition |
+| Ecology | Metabolism, renewable resources, predation, local reproductive adaptation and predator energy conservation |
 | Environment | Terrain, shelters and movable objects |
 
 ## Observation and interaction
@@ -53,11 +53,11 @@ Observe population histories, inspect individual organisms, trace family relatio
 
 ## Experimental research
 
-Seeded experiments, configurable parameters, JSON and CSV exports, and visual reports support systematic exploration of population dynamics. Seeded comparisons require consistent parameters and viewport dimensions.
+Seeded experiments, configurable parameters, reproductive diagnostics, JSON and CSV exports, and high-resolution visual and text reports support systematic exploration of population dynamics. Runs end when either species becomes extinct, retaining surviving organisms. Seeded comparisons require consistent parameters and viewport dimensions.
 
 ![Population dynamics, seed 1](docs/figures/population-dynamics.svg)
 
-*Measured headless trajectory: seed 1, 45 simulated seconds, 100 prey and 17 predators initially. See [experimental results](docs/RESULTS.md) for all runs and limitations.*
+*Historical measured trajectory before the adaptive ecology update: seed 1, 45 simulated seconds, 100 prey and 17 predators initially. See [experimental results](docs/RESULTS.md) for all runs and limitations.*
 
 ## Technical architecture
 
