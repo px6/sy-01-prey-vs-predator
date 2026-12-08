@@ -28,7 +28,7 @@ class Environment {
     }
     // use the actual radius. dont block the corridors/doors
     const obstacleCount=Math.max(2,Math.min(7,Math.floor(w*h/135000)));
-    const objectCount=Math.max(6,Math.min(28,Math.floor(w*h/42000)));
+    const objectCount=Math.max(9,Math.min(48,Math.floor(w*h/30000)));
     for(let i=0;i<obstacleCount;i++){
       const r=random(Math.max(4,Math.min(10,scale*.012)),Math.max(5,Math.min(23,scale*.03)));
       const p=this.terrainPoint(r,22);if(p)this.obstacles.push({...p,r});

@@ -39,11 +39,11 @@ const Config = {
     prey: {
       startCount: { min: 90, max: 121 },
       size: { min: 5, max: 10 },
-      lifespan: { min: 90, max: 150 },
+      lifespan: { min: 120, max: 200 },
       reproduction: {
         ageThreshold: 15,
         chance: 0.0015,
-        interval: 19,
+        interval: 12.6,
         cap: 800
       },
       speed: 2.5,
@@ -60,7 +60,7 @@ const Config = {
       populationCap: 200,
       startCount: { min: 14, max: 21 },
       size: { min: 6, max: 9 },
-      lifespan: { min: 140, max: 240 },
+      lifespan: { min: 180, max: 300 },
       speed: { min: 2.8, max: 3.4 },
       burstSpeedMultiplier: 1.85,
       exhaustedSpeedMultiplier: 0.85,
@@ -79,13 +79,13 @@ const Config = {
           chanceMassive: 1.0
       },
       reproduceThreshold: 2,
-      breedingInterval: 18,
+      breedingInterval: 14,
       breedingEnergy: 68,
       breedingCost: 18,
       courtshipDuration: 1.2,
-      mateSearchRadius: 180,
+      mateSearchRadius: 260,
       birthEnergy: 36,
-      attackDamage: 42,
+      attackDamage: 35,
       attackInterval: .55,
       reproduceChance: 0.4
     }

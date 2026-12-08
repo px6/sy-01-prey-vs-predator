@@ -31,7 +31,7 @@ class LifeCycle {
   }
   static reproductionConfig(a){
     const predator=a instanceof Predator,c=Config.sim;
-    return predator?{grid:simulation.predatorGrid,cap:c.predator.populationCap,count:simulation.predators.length,interval:c.predator.breedingInterval,energy:68,cost:18,gestation:8,radius:180,birthEnergy:36}:{grid:simulation.preyGrid,cap:c.prey.reproduction.cap,count:simulation.prey.length,interval:Math.max(5,c.prey.reproduction.interval-c.prey.reproduction.chance*400),energy:70,cost:20,gestation:5,radius:165,birthEnergy:44};
+    return predator?{grid:simulation.predatorGrid,cap:c.predator.populationCap,count:simulation.predators.length,interval:c.predator.breedingInterval,energy:68,cost:18,gestation:8,radius:c.predator.mateSearchRadius,birthEnergy:36}:{grid:simulation.preyGrid,cap:c.prey.reproduction.cap,count:simulation.prey.length,interval:Math.max(5,c.prey.reproduction.interval-c.prey.reproduction.chance*400),energy:70,cost:20,gestation:5,radius:165,birthEnergy:44};
   }
   static updateReproductiveHealth(a,threat=false){
     const t=simulation.timer;
