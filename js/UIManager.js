@@ -578,7 +578,7 @@ class UIManager {
     panel.querySelector('.sy-intervention-options').after(modeHint);
     const handle=document.createElement('button');handle.type='button';handle.className='sy-intervention-handle';handle.setAttribute('aria-controls',panel.id);
     handle.innerHTML='<i class="ph ph-caret-down" aria-hidden="true"></i>';
-    root.append(handle,panel);
+    root.append(panel,handle);
     this.interventionExpanded=true;
     const setExpanded=open=>{
       this.interventionExpanded=!!open;
@@ -588,7 +588,7 @@ class UIManager {
       if(!open&&this.armed){this.armed=null;this.syncInterventions();}
       this.layoutMobile?.();
     };
-    handle.onclick=()=>setExpanded(!this.interventionExpanded);
+    handle.onclick=()=>{soundManager.playClick();setExpanded(!this.interventionExpanded);};
     setExpanded(true);
 
     for(const button of root.querySelectorAll('[data-placement]'))button.onclick=()=>{this.placement=button.dataset.placement;this.armed=null;this.syncInterventions();soundManager.playClick();};
@@ -609,6 +609,7 @@ class UIManager {
       holdTimer=setTimeout(()=>{
         if(pointer===null||remove.disabled||simulation.state!==2||root.hidden||!this.interventionExpanded||this.hudHidden){cancelHold();return;}
         held=true;cancelHold();this.armed=null;this.syncInterventions();
+        soundManager.playClick();
         simulation.removeAllAgents();
         this.update(simulation.prey.length,simulation.predators.length,simulation.timer);
         if(simulation.isPaused)redraw();
@@ -619,7 +620,7 @@ class UIManager {
     window.addEventListener('pointercancel',e=>{if(pointer===e.pointerId){held=true;cancelHold();}},true);
     remove.addEventListener('pointerleave',()=>{if(pointer!==null){held=true;cancelHold();}});
     window.addEventListener('blur',()=>{if(pointer!==null){held=true;cancelHold();}});
-    remove.onclick=e=>{if(held&&e.detail!==0){held=false;return;}held=false;this.armed=null;this.intervene('remove');};
+    remove.onclick=e=>{if(held&&e.detail!==0){held=false;return;}held=false;this.armed=null;soundManager.playClick();this.intervene('remove');};
     this.touchAbout=document.createElement('button');this.touchAbout.className='control-btn sy-touch-about';this.touchAbout.title='About';this.touchAbout.setAttribute('aria-label','About SY-01');this.touchAbout.innerHTML='<i class="ph ph-info"></i>';this.touchAbout.onclick=()=>{soundManager.playClick();this.showAbout();};this.controlsDiv.elt.appendChild(this.touchAbout);
     this.statsCard.elt.id='sy-stats-card';
     const card=this.statsCard.elt;
