@@ -1,10 +1,10 @@
 // observation only, dont change the actual agents here
 class Ecology {
-  constructor(){this.history=[];this.births={prey:0,predator:0};this.matured={prey:0,predator:0};this.juvenileDeaths={prey:0,predator:0};this.introductions={prey:0,predator:0};this.next=0;this.reference=null;this.reportHistory=[];this.reportStride=1;this.nextReport=0;this.foodIntegral=0;this.foodDuration=0;this.geneticHistory=[];this.nextGeneticSample=0;}
+  constructor(){this.history=[];this.births={prey:0,predator:0};this.matured={prey:0,predator:0};this.juvenileDeaths={prey:0,predator:0};this.introductions={prey:0,predator:0};this.next=0;this.reference=null;this.reportHistory=[];this.reportStride=1;this.nextReport=0;this.foodIntegral=0;this.foodDuration=0;this.geneticHistory=[];this.nextGeneticSample=0;this.reproductionDiagnostics={prey:{samples:0,blocks:{},searches:0,failedSearches:0,kinOnly:0,pairs:0,conceptions:0},predator:{samples:0,blocks:{},searches:0,failedSearches:0,kinOnly:0,pairs:0,conceptions:0}};}
   // experimental feedback, not a fitted model
   // smooth over 5 sim secs so behaviour doesnt flip instantly
   static pressure(prey,predators){
-    if(!predators)return {mode:'Abundant',hunt:78,rest:5,metabolism:1,aging:1,preyFertility:1,predFertility:1,effort:1};
+    if(Config.sim.adaptation?.conservation||!predators)return {mode:'Abundant',hunt:78,rest:5,metabolism:1,aging:1,preyFertility:1,predFertility:1,effort:1};
     const ratio=prey/predators;
     if(ratio<.5)return {mode:'Critical scarcity',hunt:88,rest:2.5,metabolism:1.08,aging:1,preyFertility:.72,predFertility:.55,effort:1.15};
     if(ratio<2.5)return {mode:'Conservation',hunt:48,rest:12,metabolism:.65,aging:.82,preyFertility:1.25,predFertility:.72,effort:.85};

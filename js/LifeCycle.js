@@ -31,7 +31,7 @@ class LifeCycle {
   }
   static reproductionConfig(a){
     const predator=a instanceof Predator,c=Config.sim;
-    return predator?{grid:simulation.predatorGrid,cap:c.predator.populationCap,count:simulation.predators.length,interval:c.predator.breedingInterval,energy:68,cost:18,gestation:8,radius:c.predator.mateSearchRadius,birthEnergy:36}:{grid:simulation.preyGrid,cap:c.prey.reproduction.cap,count:simulation.prey.length,interval:Math.max(5,c.prey.reproduction.interval-c.prey.reproduction.chance*400),energy:70,cost:20,gestation:5,radius:165,birthEnergy:44};
+    return predator?{grid:simulation.predatorGrid,cap:c.predator.populationCap,count:simulation.predators.length,interval:c.predator.breedingInterval,energy:68,cost:18,gestation:8,radius:c.predator.mateSearchRadius*(1+(a.adaptiveMateRange||0)),birthEnergy:36}:{grid:simulation.preyGrid,cap:c.prey.reproduction.cap,count:simulation.prey.length,interval:Math.max(5,c.prey.reproduction.interval-c.prey.reproduction.chance*400),energy:70,cost:20,gestation:5,radius:165*(1+(a.adaptiveMateRange||0)),birthEnergy:44};
   }
   static updateReproductiveHealth(a,threat=false){
     const t=simulation.timer;
@@ -46,9 +46,47 @@ class LifeCycle {
       if(predator){if(!entry.removed)supply+=.3;}else supply+=p.amount/p.capacity*.35;
     }
     a.resourceAvailability=Math.min(1,supply);
-    const balance=simulation.ecology.balance;
-    const factor=predator?(balance?.predFertility??1):(balance?.preyFertility??1);
+    const balance=simulation.ecology.balance,adapt=Config.sim.adaptation;
+    let factor=predator?(balance?.predFertility??1):(balance?.preyFertility??1);
+    if(adapt?.enabled){
+      const own=predator?simulation.predatorGrid:simulation.preyGrid,r=adapt.densityRadius;
+      let neighbors=0;
+      for(const b of own.query(a.position.x,a.position.y,r)){
+        if(b!==a&&!b.removed&&(b.position.x-a.position.x)**2+(b.position.y-a.position.y)**2<=r*r)neighbors++;
+      }
+      const scarcity=1/(1+neighbors/(predator?2:4));
+      const available=a.resourceAvailability;
+      const condition=Math.max(0,Math.min(1,(a.energy-60)/30))*(1-a.stress);
+      const alpha=1-Math.exp(-.5/adapt.recoverySeconds);
+      const target=1+adapt.fertilityGain*scarcity*available*condition-(predator?adapt.predatorFertilityReduction*(1-available):0);
+      a.adaptiveFertility=(a.adaptiveFertility??1)+alpha*(target-(a.adaptiveFertility??1));
+      const search=adapt.mateRangeGain*scarcity*condition;
+      a.adaptiveMateRange=(a.adaptiveMateRange||0)+alpha*(search-(a.adaptiveMateRange||0));
+      factor=a.adaptiveFertility;
+      const d=simulation.ecology.reproductionDiagnostics?.[predator?'predator':'prey'];
+      if(d){const m=d.adaptation||={samples:0,fertilitySum:0,rangeSum:0,scarcitySum:0};m.samples++;m.fertilitySum+=factor;m.rangeSum+=1+a.adaptiveMateRange;m.scarcitySum+=scarcity;}
+    }
     a.effectiveFertility=Math.min(1,a.fertility*(.65+.35*a.resourceAvailability)*Math.max(0,Math.min(1,(a.energy-45)/35))*(1-a.stress)*Math.min(1,a.health/80)*factor);
+    this.diagnostic(a);
+  }
+  static diagnostic(a){
+    const d=simulation.ecology?.reproductionDiagnostics?.[a instanceof Predator?'predator':'prey'];
+    if(!d)return;
+    const c=this.reproductionConfig(a),t=simulation.timer;
+    d.samples++;
+    const blocks=[];
+    if(a.ageFraction<.25)blocks.push('immature');
+    else if(a.fertility<=0)blocks.push('ageInfertility');
+    if(a.pregnancy)blocks.push('pregnant');
+    if(a.health<60)blocks.push('health');
+    if(a.energy<c.energy)blocks.push('energy');
+    if(a.stress>=(a instanceof Predator?.28:.38))blocks.push('stress');
+    if(a.effectiveFertility<=.22)blocks.push('fertility');
+    if(t-a.lastBirth<c.interval/Math.max(.5,a.effectiveFertility))blocks.push('cooldown');
+    if(a.dependentChildren.filter(k=>!k.removed&&k.ageFraction<.25).length>=2)blocks.push('dependents');
+    if(c.count>=c.cap)blocks.push('cap');
+    if(!blocks.length)blocks.push('eligible');
+    for(const k of blocks)d.blocks[k]=(d.blocks[k]||0)+1;
   }
   static ready(a){
     const c=this.reproductionConfig(a),t=simulation.timer;
@@ -65,15 +103,21 @@ class LifeCycle {
     if(b&&(!this.ready(b)||b.mateTarget!==a||t-a.pairStarted>9||Math.hypot(b.position.x-a.position.x,b.position.y-a.position.y)>c.radius*1.5)){this.release(a);b=null;a.nextMateScan=t+.8;}
     if(!b&&t>=a.nextMateScan){
       a.nextMateScan=t+(.65+(a.agentId%7)*.07)/( .55+.45*a.resourceAvailability);
+      const diag=simulation.ecology?.reproductionDiagnostics?.[a instanceof Predator?'predator':'prey'];
+      if(diag)diag.searches++;
+      if(Config.sim.adaptation?.enabled)a.energy=Math.max(0,a.energy-Config.sim.adaptation.searchEnergyCost*(a.adaptiveMateRange||0));
+      let kin=0,unrelated=0;
       let best=-Infinity;
       for(const p of c.grid.query(a.position.x,a.position.y,c.radius)){
         if(p===a||p.sex===a.sex||p.mateTarget||!this.ready(p))continue;
-        if(a.parents.includes(p.name)||p.parents.includes(a.name)||a.parents.some(n=>p.parents.includes(n)))continue;
+        if(a.parents.includes(p.name)||p.parents.includes(a.name)||a.parents.some(n=>p.parents.includes(n))){kin++;continue;}
+        unrelated++;
         const d=Math.hypot(p.position.x-a.position.x,p.position.y-a.position.y);
         if(d>c.radius||env.blocked(a.position,p.position))continue;
         const score=p.energy*.2+p.health*.1+p.effectiveFertility*15+Math.min(5,a.contacts.get(p.agentId)?.count||0)-d*.12;
         if(score>best){best=score;b=p;}
       }
+      if(diag){if(b)diag.pairs++;else{diag.failedSearches++;if(kin>0&&unrelated===0)diag.kinOnly++;}}
       if(b){a.mateTarget=b;b.mateTarget=a;a.pairStarted=b.pairStarted=t;}
     }
     if(!b)return false;
@@ -86,6 +130,7 @@ class LifeCycle {
       if(a.courtshipStart===null)a.courtshipStart=b.courtshipStart=t;
       if(a.sex==='F'&&t-a.courtshipStart>=1.2&&this.ready(b)){
         a.pregnancy={father:b,dna:Agent.child(a,b),start:t,due:t+c.gestation,energy:c.birthEnergy};
+        const diag=simulation.ecology?.reproductionDiagnostics?.[a instanceof Predator?'predator':'prey'];if(diag)diag.conceptions++;
         a.energy-=c.cost;b.energy-=c.cost;a.lastBirth=b.lastBirth=t;
         a.matingUntil=b.matingUntil=t+.65;this.release(a);
       }

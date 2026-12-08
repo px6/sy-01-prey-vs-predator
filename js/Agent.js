@@ -73,7 +73,7 @@ class Agent {
       safety:threat?1:0,
       food:predator?(this.energy<(balance?.hunt??78)?clamp(hunger*1.35+.15):0):this.hungry?clamp(hunger*1.25+.15):0,
       reproduction:ready?clamp(.34+.42*this.effectiveFertility+.12*this.dna.sociability+(this.mateTarget?.mateTarget===this?.14:0)):0,
-      rest:clamp(.12+.46*fatigue+.35*injury+(predator&&balance?.mode==='Conservation'?.24:0)),
+      rest:clamp(.12+.46*fatigue+.35*injury+(predator?.24*(this.conservationLevel??(balance?.mode==='Conservation'?1:0)):0)),
       exploration:clamp(.18+.30*this.dna.curiosity*(this.explorationDrive??.5))*(1-stress*.5),
       family:dependent?clamp(.30+.24*this.dna.sociability+.16*(1-hunger)):0,
       social:clamp(.10+.24*this.dna.sociability)*(1-stress),

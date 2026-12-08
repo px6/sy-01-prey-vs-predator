@@ -33,6 +33,20 @@ const Config = {
   },
 
   sim: {
+    adaptation: {
+      enabled: true,
+      recoverySeconds: 8,
+      densityRadius: 160,
+      fertilityGain: 0.30,
+      mateRangeGain: 0.45,
+      predatorFertilityReduction: 0.35,
+      searchEnergyCost: 0.15,
+      conservation: true,
+      conservationMetabolism: 0.35,
+      conservationHuntThreshold: 24,
+      conservationRestSeconds: 7,
+      conservationEffort: 0.15
+    },
     foodGrowthMultiplier: 1,
     foodDecayMultiplier: 1,
     mutationRate: 0.2,
