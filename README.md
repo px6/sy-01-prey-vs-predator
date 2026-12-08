@@ -36,7 +36,7 @@ SY-01 explores how individual biological traits, local decisions and ecological 
 
 ## Observation and interaction
 
-Observe population histories, inspect individual organisms, trace family relationships and explore genetic similarity, communities and specialization through dedicated observation modes. Intervene by introducing limited samples, removing organisms or manipulating environmental objects.
+Observe population histories, inspect individual organisms, trace family relationships and explore genetic similarity, communities and specialization through dedicated observation modes. The Events panel records selected ecological milestones, collective defense, purposeful object movement and observer interventions, with timestamps, locations and participant references where available. Intervene by introducing limited samples, removing organisms or manipulating environmental objects.
 
 <table>
 <tr>
@@ -53,7 +53,7 @@ Observe population histories, inspect individual organisms, trace family relatio
 
 ## Experimental research
 
-Seeded experiments, configurable parameters, reproductive diagnostics, JSON and CSV exports, and high-resolution visual and text reports support systematic exploration of population dynamics. Runs end when either species becomes extinct, retaining surviving organisms. Seeded comparisons require consistent parameters and viewport dimensions.
+Seeded experiments, configurable parameters, reproductive diagnostics, JSON and CSV exports, and high-resolution visual and text reports support systematic exploration of population dynamics. Runs end when either species becomes extinct, retaining surviving organisms. Seeded comparisons require consistent parameters and initial simulation dimensions. Research JSON exports include the run-local event history and application build version.
 
 ![Population dynamics, seed 1](docs/figures/population-dynamics.svg)
 

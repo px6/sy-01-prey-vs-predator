@@ -2,11 +2,11 @@
 
 ## Starting an experiment
 
-Open Settings → Research. Enter a seed (integer from 0 to 4,294,967,295) and initial population counts within the configured caps. The input accepts at least one requested organism; a run with either species absent ends immediately. Starting the experiment replaces the current run using current simulation settings and viewport dimensions.
+Open Settings → Research. Enter a seed (integer from 0 to 4,294,967,295) and initial population counts within the configured caps. The input accepts at least one requested organism; a run with either species absent ends immediately. Starting the experiment replaces the current run using current simulation settings and the initial map dimensions below the toolbar. Display resizing fits the existing world without changing its simulation geometry.
 
 ## Observation modes
 
-The population index shows species counts, generation and other sampled indicators; resource history is retained in scientific reports. On mobile, open the analytics drawer. Map modes are mutually exclusive:
+The population index shows species counts, generation and other sampled indicators; resource history is retained in scientific reports. On mobile, tap the compact population summary or chart icon to toggle the analytics drawer. On desktop, tap the population summary or chevron to toggle its details. Map modes are mutually exclusive:
 
 | Mode | Interpretation |
 |---|---|
@@ -16,7 +16,25 @@ The population index shows species counts, generation and other sampled indicato
 | Family | Living relatives of the selected organism |
 | Genetics | Sampled genetic similarity ranks |
 
-Select an organism to inspect live traits, condition, behavior, relationships and genealogy. Relative records can include deceased organisms. Observation overlays do not change breeding rules.
+Select an organism to inspect live traits, condition, behavior, relationships and genealogy. Relative records can include deceased organisms. Observation overlays do not change breeding rules. Community, specialization and genetic identifiers are displayed for marked organisms without the former 160-label cutoff. Family mode provides selection guidance through the notification component when no living organism is selected.
+
+## Event history and coordinates
+
+Open Events from the toolbar between Music and Settings. The panel groups records into Ecology, Environment, Observer and System categories. Expand an entry to review its description, simulated timestamp, location, object information and participant identities when available. Older entries can be loaded in batches. During an active run, participant references open the organism inspector or genealogy for deceased organisms; completed-run history is available through the scientific report, without active participant navigation.
+
+| Event | Recorded information |
+|---|---|
+| Run lifecycle | Initial seed, world dimensions, population counts and termination information |
+| Generation milestones | Species, generation and sample reward |
+| Collective defense | Defeated predator, recorded contributing prey and event location |
+| Purposeful object movement | Object ID, initial and final position, and organisms applying deliberate manipulation forces |
+| Observer intervention | Introduced or removed organism identities and positions; manually repositioned object IDs and positions |
+
+Object movement records require deliberate manipulation, at least 20 map units of displacement, intent within the preceding simulated second and a 15-second per-object cooldown. Incidental collisions cannot initiate a record, although incidental forces can contribute during deliberate manipulation. Recorded contributors are not proof of exclusive causation. The history is a selected event log, not a complete record of every birth, death, interaction or state change. Transient selection guidance and failed placement feedback are not included.
+
+On desktop, the cursor readout shows map X/Y coordinates with the origin at the upper-left of the simulation area below the toolbar; X increases rightward and Y downward. Coordinates refer to world space rather than screen space, including when the display is scaled. Event locations are rounded to whole map units.
+
+History is held for the current run and resets when a new run starts. Export JSON to retain it externally.
 
 ## Sampling and genetic measures
 
@@ -34,7 +52,7 @@ The research dialog provides JSON and separate CSV exports. The end report also 
 
 | Format | Contents |
 |---|---|
-| JSON (schema 1) | Setup, elapsed time, first extinction, reproductive diagnostics, final populations, configuration, birth and maturation counts, mortality, introductions, sampled history, genetic observations, genealogy and living-agent snapshots |
+| JSON (schema 1) | Application build, event history, setup, elapsed time, first extinction, reproductive diagnostics, final populations, configuration, birth and maturation counts, mortality, introductions, sampled history, genetic observations, genealogy and living-agent snapshots |
 | Population CSV | Time, prey/predator counts, food fraction, generations, births, maturation, juvenile deaths, mortality counts and reference trajectories |
 | Genetics CSV | Time, species, population, diversity, regional divergence, cluster count and trait statistics |
 | Genealogy CSV | IDs, parent/child links, generation, times, mutation counts, lineage, death information and recorded traits |
@@ -42,7 +60,7 @@ The research dialog provides JSON and separate CSV exports. The end report also 
 
 Time is measured in simulated seconds. Positions and sizes are in simulation pixels. Food availability is the fraction of total patch biomass relative to total capacity, not the percentage of organisms that are fed. Generation reports the maximum observed generation; sample rewards use separate majority-generation milestones by species.
 
-CSV compound fields use JSON text within quoted cells; missing values are empty. JSON provides mutation provenance in genealogy. The exported version field currently identifies an earlier alpha label and should not be used as the sole source-revision identifier.
+CSV compound fields use JSON text within quoted cells; missing values are empty. JSON provides mutation provenance in genealogy. The exported version field identifies the configured application build (2.0.0.0070 at the time of this documentation). Record the Git revision separately for exact source reproducibility. Event records are included in JSON, not in the existing CSV datasets.
 
 ## Reproductive diagnostics
 

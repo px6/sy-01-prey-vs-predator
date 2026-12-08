@@ -2,7 +2,33 @@
 
 Significant changes to SY-01 are documented here. V2 is published as an experimental preview; the original V1 release remains available on main.
 
-## [Unreleased]
+## [2.0.0.0070] — 2026-12-08
+
+Incremental build of the V2 preview branch; the original preview release tag is unchanged.
+
+### Event history and observation
+- Add a filterable, expandable Events panel with timestamps, category icons, participant references and older-event pagination.
+- Record run lifecycle, generation milestones, collective defense, observer introductions and removals, and meaningful environmental manipulation.
+- Record available world coordinates, object identifiers, origins and organism identities.
+- Require recent deliberate manipulation and at least 20 map units of displacement for organism-driven object events; apply a 15-second per-object cooldown. Incidental contact alone does not initiate a record.
+- Exclude transient family-selection guidance and failed placement feedback from event history.
+- Expose completed-run event history from the scientific report and participant inspection or genealogy navigation during active runs.
+- Restore observation labels beyond the previous 160-marked-organism threshold and reuse notifications for family-selection guidance.
+
+### Workspace and responsive interface
+- Reserve the measured toolbar height before generating the map and preserve world geometry when fitting the display to a changed viewport.
+- Add a desktop cursor-coordinate indicator and retain the map aspect ratio in clean snapshots.
+- Place Events between Music and Settings; center the mobile panel and constrain its controls.
+- Add a compact mobile population summary synchronized with the chart button; make desktop population summaries clickable alongside the chevron.
+- Arrange inspector detail sections in independent desktop columns with tighter spacing, retaining a single-column mobile layout.
+- Compact the mobile intervention tray, anchor its chevron, restrict hover highlighting to appropriate pointer devices and standardize click audio.
+
+### Build and research exports
+- Centralize the incremental build version, display it below the desktop footer links and synchronize affected asset cache identifiers.
+- Include event history and the current application build in JSON research exports.
+- JavaScript syntax and scoped whitespace checks passed; browser, mobile and long-duration regression validation remain outstanding.
+
+## Changes since V2 preview preceding build 0070
 
 ### Adaptive ecology
 - Add local reproductive adaptation and individual predator conservation with smoothed responses and condition-dependent costs.
