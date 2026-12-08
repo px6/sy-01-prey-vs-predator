@@ -66,9 +66,12 @@ class Simulation {
   }
 
   reset(experiment=null) {
+    this.observerTerminated=false;this.terminationReason=null;
+    this.parameterChanges=[];
     if(typeof uiManager!=='undefined'&&uiManager){uiManager.armed=null;uiManager.syncInterventions?.();}
     this.experiment=experiment?{...experiment}:null;
-    if(this.experiment&&typeof randomSeed==='function')randomSeed(this.experiment.seed);
+    this.runSeed=this.experiment?.seed??Math.floor(Math.random()*4294967296);
+    if(typeof randomSeed==='function')randomSeed(this.runSeed);
     if(this.experiment)this.nextAgentId=0;
     this.prey = [];
     this.predators = [];
@@ -110,7 +113,7 @@ class Simulation {
     }
 
     if(this.experiment){preyCount=this.experiment.prey;predCount=this.experiment.predators;}
-    this.runSetup={seed:this.experiment?.seed??null,width,height,preyRequested:preyCount,predatorsRequested:predCount,config:JSON.parse(JSON.stringify(Config.sim))};
+    this.runSetup={seed:this.runSeed,width,height,preyRequested:preyCount,predatorsRequested:predCount,config:JSON.parse(JSON.stringify(Config.sim))};
     for (let i = 0; i < preyCount; i++) {
       this.addPrey(random(width), random(height), null, true);
     }
@@ -125,7 +128,9 @@ class Simulation {
     this.bodyGrid.rebuild(this.prey,this.predators);
     this.runSetup.preyActual=this.prey.length;this.runSetup.predatorsActual=this.predators.length;
     this.ecology.updatePressure(this,0);
+    this.trackFirstExtinction('initial');
     this.ecology.sample(this);
+    if(this.firstExtinction){this.end();return;}
     loop();
   }
   
@@ -142,16 +147,20 @@ class Simulation {
       this.nextGenerationCheck=0;
       this.generationMilestones={prey:1,predator:1};
       this.extinctionState={prey:false,predator:false};
+      this.firstExtinction=null;
   }
 
   update() {
-    if (this.state !== 2 || this.isPaused) return;
+    if(this.state!==2||this.isPaused)return;
+    const step=1000/60;
+    this.accumulator=Math.min(this.accumulator+Math.min(deltaTime,100),50);
+    while(this.accumulator>=step&&this.state===2){this.accumulator-=step;this.tick();}
+  }
 
-    this.accumulator = Math.min(this.accumulator + Math.min(deltaTime, 100), 50);
-    while(this.accumulator >= 1000/60 && this.state === 2) {
-      this.accumulator -= 1000/60;
-      this.tick();
-    }
+  trackFirstExtinction(cause='natural'){
+    if(this.firstExtinction)return;
+    const species=[...(!this.prey.length?['prey']:[]),...(!this.predators.length?['predator']:[])];
+    if(species.length)this.firstExtinction={time:this.timer,species,cause};
   }
 
   tick() {
@@ -178,9 +187,10 @@ class Simulation {
     this.resolveBodies();
     this.resolveHuntContacts();
     this.resolveGroupDefense();
+    this.trackFirstExtinction();
     if(this.timer>=this.nextCommunityScan){this.updateCommunities();this.nextCommunityScan=this.timer+2;}
     this.ecology.sample(this);
-    if (this.prey.length === 0 && this.predators.length === 0) {
+    if (this.prey.length === 0 || this.predators.length === 0) {
         this.end();
         return;
     }
@@ -213,7 +223,7 @@ class Simulation {
     return {seed:values[0],prey:values[1],predators:values[2]};
   }
   exportResearch(){
-    return {schema:1,version:'v2-alpha.21',setup:JSON.parse(JSON.stringify(this.runSetup||{})),time:this.timer,final:{prey:this.prey.length,predators:this.predators.length},config:JSON.parse(JSON.stringify(Config.sim)),births:{...this.ecology.births},matured:{...this.ecology.matured},juvenileDeaths:{...this.ecology.juvenileDeaths},mortality:JSON.parse(JSON.stringify(this.mortality)),introductions:{...this.ecology.introductions},history:this.ecology.reportHistory.map(r=>({...r})),genetics:JSON.parse(JSON.stringify(this.ecology.geneticHistory)),genealogy:this.exportGenealogy(),agents:[...this.prey,...this.predators].map(a=>({id:a.agentId,name:a.name,species:a instanceof Prey?'prey':'predator',sex:a.sex,generation:a.generation,x:a.position.x,y:a.position.y,stage:a.lifeStage,behavior:a.behavior,specialization:a.specialization||null,skills:{...a.skills},community:a.communityId??null,...Object.fromEntries(BiologicalState.fields.map(k=>[k,a[k]??null]))}))};
+    return {schema:1,version:'v2-alpha.21',setup:JSON.parse(JSON.stringify(this.runSetup||{})),time:this.timer,firstExtinction:this.firstExtinction,reproductionDiagnostics:JSON.parse(JSON.stringify(this.ecology.reproductionDiagnostics||{})),final:{prey:this.prey.length,predators:this.predators.length},config:JSON.parse(JSON.stringify(Config.sim)),births:{...this.ecology.births},matured:{...this.ecology.matured},juvenileDeaths:{...this.ecology.juvenileDeaths},mortality:JSON.parse(JSON.stringify(this.mortality)),introductions:{...this.ecology.introductions},history:this.ecology.reportHistory.map(r=>({...r})),genetics:JSON.parse(JSON.stringify(this.ecology.geneticHistory)),genealogy:this.exportGenealogy(),agents:[...this.prey,...this.predators].map(a=>({id:a.agentId,name:a.name,species:a instanceof Prey?'prey':'predator',sex:a.sex,generation:a.generation,x:a.position.x,y:a.position.y,stage:a.lifeStage,behavior:a.behavior,specialization:a.specialization||null,skills:{...a.skills},community:a.communityId??null,...Object.fromEntries(BiologicalState.fields.map(k=>[k,a[k]??null]))}))};
   }
   static researchCSV(data,format){
     const escape=v=>{if(v===null||v===undefined)return '';const s=typeof v==='object'?JSON.stringify(v):String(v);return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
@@ -279,7 +289,9 @@ class Simulation {
   }
 
   end() {
+      if(this.state!==2)return;
       this.state = 3;
+      this.terminationReason=this.observerTerminated?'observer':'natural';
       this.ecology.sample(this,true);
       
       if (typeof soundManager !== 'undefined') {
@@ -301,6 +313,22 @@ class Simulation {
       }
   }
 
+  removeAllAgents(){
+    if(this.state!==2)return 0;
+    let count=0;
+    for(const [species,agents] of [['prey',this.prey],['predator',this.predators]]){
+      for(const agent of agents){
+        this.recordDeath(species,'observer',agent);
+        LifeCycle.release(agent);agent.removed=true;agent.deathTime=this.timer;count++;
+      }
+      agents.length=0;
+    }
+    this.bodyGrid.rebuild(this.prey,this.predators);
+    this.preyGrid.rebuild(this.prey);this.predatorGrid.rebuild(this.predators);
+    if(count){this.trackFirstExtinction('observer');this.observerTerminated=true;this.end();}
+    return count;
+  }
+
   removeRandomAgent() {
       // 50/50 prey or pred
       let targetList = null;
@@ -317,8 +345,9 @@ class Simulation {
           this.recordDeath(targetList===this.prey?'prey':'predator','observer',targetList[index]);
           LifeCycle.release(targetList[index]);targetList[index].removed=true;targetList[index].deathTime=this.timer;
           targetList.splice(index, 1);
+          this.trackFirstExtinction('observer');
           soundManager.playKill();
-          if(this.state===2&&this.prey.length===0&&this.predators.length===0)this.end();
+          if(this.state===2&&(this.prey.length===0||this.predators.length===0)){this.observerTerminated=true;this.end();}
       }
   }
 
@@ -550,6 +579,7 @@ class Simulation {
     if (this.state !== 2) return;
 
     this.isPaused = !this.isPaused;
+    this.accumulator=0;
     
     if (this.isPaused) {
         noLoop();
@@ -562,6 +592,7 @@ class Simulation {
   
   updateConfig(key, value) {
       value = parseFloat(value);
+      if(this.state===2&&['preyInterval','predHunt','attackDamage','predSprint','foodGrowth','foodDecay','mutation'].includes(key)&&Number.isFinite(value))this.parameterChanges?.push({time:this.timer,key,value});
       switch(key) {
           case 'preyInterval':
               Config.sim.prey.reproduction.interval=value+Config.sim.prey.reproduction.chance*400;
