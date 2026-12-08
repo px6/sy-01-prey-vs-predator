@@ -81,6 +81,7 @@ class Simulation {
     this.isPaused = false;
     this.resetStats();
     this.environment = new Environment(width,height);
+    this.observationMap=new ObservationMap(width,height);
     this.communities=[];this.nextCommunityScan=0;this.nextCommunityId=0;
     if (typeof inspector !== "undefined" && inspector){inspector.selected=null;inspector.familyId=null;inspector.viewAgent=null;}
     
@@ -131,12 +132,13 @@ class Simulation {
     this.ecology.updatePressure(this,0);
     this.logEvent('system','Simulation started','Initial organisms and terrain generated.',null,[],{seed:this.runSeed,prey:this.prey.length,predators:this.predators.length,world:{width,height}});
     this.trackFirstExtinction('initial');
+    this.observationMap.sample(this);
     this.ecology.sample(this);
     if(this.firstExtinction){this.end();return;}
     loop();
   }
   
-  recordDeath(species,cause,agent=null){if(agent){this.archiveGenealogy(agent,cause);if(cause==='observer')this.logEvent('observer','Organism removed','Observer removal.',agent.position,[this.eventParty(agent,'Removed')]);}this.mortality[species][cause]=(this.mortality[species][cause]||0)+1;if(agent?.bornInSimulation&&!agent.maturationRecorded&&agent.ageFraction<.25)this.ecology.juvenileDeaths[species]++;}
+  recordDeath(species,cause,agent=null){if(agent){this.observationMap?.death(agent);this.archiveGenealogy(agent,cause);if(cause==='observer')this.logEvent('observer','Organism removed','Observer removal.',agent.position,[this.eventParty(agent,'Removed')]);}this.mortality[species][cause]=(this.mortality[species][cause]||0)+1;if(agent?.bornInSimulation&&!agent.maturationRecorded&&agent.ageFraction<.25)this.ecology.juvenileDeaths[species]++;}
 
   eventParty(a,role='Participant'){
     if(!a)return null;
@@ -150,7 +152,7 @@ class Simulation {
     return entry;
   }
   resetStats() {
-      this.events=[];this.eventSequence=0;
+      this.events=[];this.eventSequence=0;this.observationMap=null;
       this.ecology=new Ecology();
       this.genealogy=new Map();
       this.mortality={prey:{},predator:{}};this.combat={attacks:0,resisted:0,defenseHits:0,defenseKills:0};
@@ -203,6 +205,7 @@ class Simulation {
     this.resolveGroupDefense();
     this.trackFirstExtinction();
     if(this.timer>=this.nextCommunityScan){this.updateCommunities();this.nextCommunityScan=this.timer+2;}
+    this.observationMap?.sample(this);
     this.ecology.sample(this);
     if (this.prey.length === 0 || this.predators.length === 0) {
         this.end();
@@ -373,6 +376,7 @@ class Simulation {
     // batch paths instead of calling p5 for every organism
     if(typeof drawingContext==='undefined'){for(const p of this.prey)p.display();for(const p of this.predators)p.display();return;}
     const ctx=drawingContext,t=this.timer;
+    if(this.state===2)this.observationMap?.draw(ctx,this.observationMode);
     this.agentFrame||=new AgentFrame();
     this.agentFrame.capture(this.prey,this.predators,t);
     ctx.save();
@@ -393,11 +397,12 @@ class Simulation {
     }
     ctx.restore();
     this.drawObservation(ctx);
+    if(this.state===2)this.observationMap?.drawAgents(ctx,this,this.observationMode);
   }
 
-  static observationModes=['none','communities','specializations','family','genetics'];
+  static observationModes=['none','communities','specializations','family','genetics','territories','density','condition','mortality','activity'];
   observationItems(mode,selected=null){
-    if(!Simulation.observationModes.includes(mode)||mode==='none')return [];
+    if(!['communities','specializations','family','genetics'].includes(mode))return [];
     const items=[],palette=['#467aab','#ad7049','#578e76','#9b6aa2','#a49a47','#65949e','#b16c82','#777f98'];
     const roles={Defender:['D',0],Explorer:['E',1],Guardian:['G',2],Gatherer:['F',3],Hunter:['H',4],Scout:['S',5],Builder:['B',6]};
     const tree=mode==='family'&&selected?this.familyTree(selected.agentId):null;

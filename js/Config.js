@@ -1,5 +1,5 @@
 const Config = {
-  version: "2.0.0.0070",
+  version: "2.0.0.0125",
 
   theme: {
     current: 'light',

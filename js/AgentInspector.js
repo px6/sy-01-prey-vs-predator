@@ -90,6 +90,7 @@ class AgentInspector {
     if(!simulation.familyTree(id))return;
     this.familyId=id;this.lastRender=0;this.familySignature=null;this.render(true);
   }
+  static deathCause(cause){return ({age:'Old age',predation:'Predation',starvation:'Starvation',injury:'Injury',defense:'Collective defense',observer:'Observer removal'})[cause]||'Unknown';}
   renderFamily(){
     const tree=simulation.familyTree(this.familyId);if(!tree)return;
     const r=tree.record,theme=Config.theme[Config.theme.current];
@@ -105,7 +106,7 @@ class AgentInspector {
     const node=(p,current=false)=>{
       const b=el('button','sy-family-node'+(current?' current':''));
       b.type='button';b.dataset.familyId=String(p.id);b.disabled=current;
-      b.append(el('strong','',p.name),el('span','',p.sex+' · G'+p.generation+' · '+(p.death===null?'Alive':'Deceased')));
+      b.append(el('strong','',p.name),el('span','',p.sex+' · G'+p.generation+' · '+(p.death===null?'Alive':'Deceased ('+AgentInspector.deathCause(p.cause)+')')));
       return b;
     };
     const group=(label,items)=>{
@@ -113,7 +114,7 @@ class AgentInspector {
       const row=el('div','sy-family-row');if(items.length){for(const p of items)row.append(node(p));}else row.append(el('span','sy-inspector-label','None recorded'));section.append(row);return section;
     };
     body.append(group('GRANDPARENTS',tree.grandparents),group('PARENTS',tree.parents),el('div','sy-family-connector','│'),node(r,true),el('div','sy-family-connector','│'),group('OFFSPRING · '+tree.children.length,tree.children));
-    if(r.death!==null)body.append(el('div','sy-inspector-label','Death: '+r.cause+' · '+r.death.toFixed(1)+'s'));
+    if(r.death!==null)body.append(el('div','sy-inspector-label','Death: '+AgentInspector.deathCause(r.cause)+' · '+r.death.toFixed(1)+'s'));
     this.panel.replaceChildren(nav,heading,body);this.panel.classList.add('expanded');this.panel.scrollTop=0;
     this.fitPanel();
   }

@@ -243,7 +243,7 @@ class UIManager {
   showNextToast(){
     let data=this.toastQueue.shift();
     // Discard family guidance if the observer has already selected an organism or left the mode.
-    while(data?.kind==='guidance'&&(simulation.state!==2||simulation.observationMode!=='family'||(inspector.selected&&!inspector.selected.removed)))data=this.toastQueue.shift();
+    while(data?.kind==='guidance'&&data.mode&&(simulation.state!==2||simulation.observationMode!==data.mode||(data.mode==='family'&&inspector.selected&&!inspector.selected.removed)||(data.mode==='territories'&&simulation.observationMap?.territoryVisible)||(data.mode==='communities'&&simulation.communities?.length>0)))data=this.toastQueue.shift();
     if(!data){this.toastActive=false;this.currentToast=null;return;}
     this.currentToast=data;
     this.toastActive=true;
@@ -295,6 +295,7 @@ class UIManager {
 
         if (typeof soundManager.toggleMusic === 'function') {
             const isPaused = soundManager.toggleMusic();
+            this.syncToolbarState?.();
             
             const icon = this.musicToggleBtn.elt.querySelector('i');
             if (icon) {
@@ -345,7 +346,7 @@ class UIManager {
       <label class="setting-label" for="${s.key==='musicVol'?'music-slider':'setting-'+s.key}"><span>${s.label}</span><output id="value-${s.key}">${s.value.toFixed(s.digits)}${s.unit}</output></label>
       <input id="${s.key==='musicVol'?'music-slider':'setting-'+s.key}" type="range" class="setting-slider pointer-events-auto" min="${s.min}" max="${s.max}" step="${s.step}" value="${s.value}" data-setting="${s.key}">
     </div>`);
-    this.settingsPanel=createDiv('<div class="setting-header">SIMULATION PARAMETERS</div>'+controls.slice(0,7).join('')+'<div class="setting-header">AUDIO LEVELS</div>'+controls.slice(7).join('')+'<div class="setting-header setting-research-header">OBSERVATION</div><button type="button" class="setting-action sy-inspection-setting" id="setting-inspection" aria-pressed="true"><i class="ph ph-users-three"></i><span>POPULATION INSPECTION</span><span class="sy-inspection-state" data-inspection-state>ON</span></button><button type="button" class="setting-action" id="setting-hud" aria-pressed="false"><i class="ph ph-eye-slash"></i><span>HIDE HUD</span><i class="ph ph-caret-right"></i></button><div class="setting-header setting-research-header">SNAPSHOT</div><button type="button" class="setting-action" data-snapshot="full"><i class="ph ph-camera"></i><span>WITH HUD</span><i class="ph ph-download-simple"></i></button><button type="button" class="setting-action" data-snapshot="clean"><i class="ph ph-image"></i><span>CLEAN</span><i class="ph ph-download-simple"></i></button><div class="setting-header setting-research-header">VIDEO RECORDING</div><div class="sy-record-policy" tabindex="0" aria-describedby="sy-record-info"><input type="checkbox" checked disabled aria-label="Without HUD"><span>WITHOUT HUD</span><i class="ph ph-info" aria-hidden="true"></i><span id="sy-record-info" role="tooltip">Videos are recorded without UI elements. Active map overlays remain visible. Audio is not recorded.</span></div><div class="sy-record-durations" role="group" aria-label="Recording duration"><button type="button" data-duration="5" aria-pressed="false">5s</button><button type="button" data-duration="10" aria-pressed="true">10s</button><button type="button" data-duration="30" aria-pressed="false">30s</button><button type="button" data-duration="60" aria-pressed="false">1m</button></div><button type="button" class="setting-action sy-record-start" data-record><i class="ph ph-record"></i><span>RECORD VIDEO</span><span class="sy-record-length">10s</span></button><div class="setting-header setting-research-header">RESEARCH</div><button type="button" class="setting-action" data-research><i class="ph ph-flask"></i><span>EXPERIMENT / EXPORT</span><i class="ph ph-caret-right"></i></button><button type="button" class="setting-reset"><i class="ph ph-arrow-counter-clockwise"></i> RESET TO DEFAULT</button>');
+    this.settingsPanel=createDiv('<div class="setting-header">SIMULATION PARAMETERS</div>'+controls.slice(0,7).join('')+'<div class="setting-header">AUDIO LEVELS</div>'+controls.slice(7).join('')+'<div class="setting-header setting-research-header">OBSERVATION</div><button type="button" class="setting-action sy-inspection-setting" id="setting-inspection" aria-pressed="true"><i class="ph ph-users-three"></i><span>POPULATION INSPECTION</span><span class="sy-inspection-state" data-inspection-state>ON</span></button><button type="button" class="setting-action" id="setting-hud" aria-pressed="false"><i class="ph ph-eye-slash"></i><span>HIDE HUD</span><i class="ph ph-caret-right"></i></button><div class="setting-header setting-research-header">SNAPSHOT</div><button type="button" class="setting-action" data-snapshot="full"><i class="ph ph-camera"></i><span class="sy-snapshot-copy">WITH HUD<small>Exports the current view with interface elements exactly as shown on screen.</small></span><i class="ph ph-download-simple"></i></button><button type="button" class="setting-action" data-snapshot="clean"><i class="ph ph-image"></i><span class="sy-snapshot-copy">CLEAN<small>Exports the simulation without interface elements. Active map tool modes and overlays are retained.</small></span><i class="ph ph-download-simple"></i></button><div class="setting-header setting-research-header">VIDEO RECORDING</div><div class="sy-record-policy" tabindex="0" aria-describedby="sy-record-info"><input type="checkbox" checked disabled aria-label="Without HUD"><span>WITHOUT HUD</span><i class="ph ph-info" aria-hidden="true"></i><span id="sy-record-info" role="tooltip">Videos are recorded without UI elements. Active map overlays remain visible. Audio is not recorded.</span></div><div class="sy-record-durations" role="group" aria-label="Recording duration"><button type="button" data-duration="5" aria-pressed="false">5s</button><button type="button" data-duration="10" aria-pressed="true">10s</button><button type="button" data-duration="30" aria-pressed="false">30s</button><button type="button" data-duration="60" aria-pressed="false">1m</button></div><button type="button" class="setting-action sy-record-start" data-record><i class="ph ph-record"></i><span>RECORD VIDEO</span><span class="sy-record-length">10s</span></button><div class="setting-header setting-research-header">RESEARCH</div><button type="button" class="setting-action" data-research><i class="ph ph-flask"></i><span>EXPERIMENT / EXPORT</span><i class="ph ph-caret-right"></i></button><button type="button" class="setting-reset"><i class="ph ph-arrow-counter-clockwise"></i> RESET TO DEFAULT</button>');
     this.settingsPanel.class('settings-panel pointer-events-auto');
     this.settingsPanel.parent(this.uiContainer);
     const root=this.settingsPanel.elt;
@@ -391,6 +392,7 @@ class UIManager {
   setHudHidden(hidden){
     this.hudHidden=!!hidden&&simulation.state===2;
     if(this.hudHidden){
+      this.closeQuickSnapshot?.();
       this.setCoordinates(null);
       this.settingsPanel?.elt.classList.remove('active');
       this.armed=null;this.syncInterventions();
@@ -398,6 +400,7 @@ class UIManager {
     }
     document.body.classList.toggle('sy-hud-hidden',this.hudHidden);
     this.settingsPanel?.elt.querySelector('#setting-hud')?.setAttribute('aria-pressed',String(this.hudHidden));
+    this.syncToolbarState?.();
     if(!this.hudHidden){this.layoutMobile?.();this.layoutMapDock?.();this.layoutToast?.();}
     if(simulation.isPaused&&typeof redraw==='function')redraw();
   }
@@ -469,6 +472,81 @@ class UIManager {
     if(this.recording===state)this.recording=null;
   }
 
+  drawSnapshotFooter(ctx,w,h,sim,capturedAt=new Date()){
+    const theme=Config.theme[Config.theme.current],mode=sim.observationMode||'none';
+    const t=Math.floor(sim.timer),time=String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+    const heat=['density','condition','mortality','activity'].includes(mode);
+    const title=mode==='none'?'Ecosystem':UIManager.mapModes.find(m=>m.key===mode)?.label||'Ecosystem';
+    const labels={none:'Species distribution',communities:'H: Herd · P: Pack',specializations:'D: Defender · E: Explorer · G: Guardian · F: Gatherer · H: Hunter · S: Scout · B: Builder',family:'GP: Grandparents · P: Parents · C: Children · SELF: Selected',genetics:'G: Prey · g: Predator',territories:'Rolling occupancy · 300 s',density:'Live · Relative density',condition:'Health · Energy · Inverse stress',mortality:'Full run · Relative mortality',activity:'Full run · Relative movement'};
+    let detail=labels[mode]||'';
+    if(mode==='territories'&&!sim.observationMap?.territoryVisible)detail='Accumulating territorial data';
+    if(mode==='communities'&&!sim.communities?.length)detail='No communities recorded';
+    if(mode==='family'&&!(typeof inspector!=='undefined'&&inspector.selected&&!inspector.selected.removed))detail='No organism selected';
+    const u=Math.max(.65,Math.min(w/900,h/450,2)),margin=15*u,row=16*u;
+    const credit='© '+capturedAt.getFullYear()+' VRSM Labs · By Pax Red · simulation01.vrsm.cc';
+    const left=[{text:'SY-01',bold:true},{text:String(sim.prey.length),color:theme.agents.prey[0]},{text:String(sim.predators.length),color:theme.agents.predator[0]},{text:time},{text:'G'+sim.maxGenerations}];
+    ctx.save();ctx.textBaseline='top';
+    const font=(size,bold=false)=>{ctx.font=(bold?'600 ':'400 ')+size+'px Arial,sans-serif';};
+    const measure=(v,size,bold=false)=>{font(size,bold);return ctx.measureText(v).width;};
+    const draw=(v,x,y,size,bold=false,align='left')=>{font(size,bold);ctx.textAlign=align;ctx.fillStyle=theme.text;ctx.fillText(v,x,y);};
+    const gap=10*u;
+    let size=12*u,small=10*u;
+    const statsWidth=()=>left.reduce((sum,v)=>sum+measure(v.text,size,v.bold)+(v.color?10*u:0),0)+gap*(left.length-1);
+    // Fit two rows without overlap on narrow captures; no cards or border.
+    const available=w-2*margin;
+    const fit1=Math.min(1,available/(statsWidth()+measure(title.toUpperCase(),size,true)+gap));
+    size*=fit1;
+    const scaleW=heat?90*u:0;
+    const low=mode==='condition'?'0%':'Low',high=mode==='condition'?'100%':'High';
+    const scaleTotal=heat?scaleW+measure(low,small)+measure(high,small)+16*u:0;
+    const fit2=Math.min(1,available/(measure(credit,small)+measure(detail,small)+scaleTotal+gap*2));
+    small*=fit2;
+    const pad=10*u,footerH=2*row+2*pad,top=h-footerH,y=top+pad+row/2;
+    ctx.textBaseline='middle';
+    // A continuous, theme-matched footer strip preserves legibility without boxed panels.
+    ctx.fillStyle=theme.background;ctx.globalAlpha=.94;ctx.fillRect(0,top,w,footerH);ctx.globalAlpha=1;
+    let x=margin;
+    for(const v of left){
+      if(v.color){ctx.fillStyle=v.color;ctx.beginPath();ctx.arc(x+3*u,y,2.7*u,0,Math.PI*2);ctx.fill();x+=10*u;}
+      draw(v.text,x,y,size,v.bold);x+=measure(v.text,size,v.bold)+gap;
+    }
+    draw(title.toUpperCase(),w-margin,y,size,true,'right');
+    draw(credit,margin,y+row,small);
+    let r=w-margin;
+    if(heat){
+      draw(high,r,y+row,small,false,'right');r-=measure(high,small)+5*u;
+      const sw=scaleW*fit2,gradient=ctx.createLinearGradient(r-sw,0,r,0);
+      for(let i=0;i<=10;i++){const v=i/10;gradient.addColorStop(v,mode==='condition'?'hsl('+Math.round(120*v)+',80%,45%)':'hsl('+(mode==='activity'?205-35*v:mode==='mortality'?350-20*v:55-48*v)+',85%,'+(66-25*v)+'%)');}
+      ctx.fillStyle=gradient;ctx.fillRect(r-sw,y+row-small*.25,sw,small*.5);r-=sw+5*u;
+      draw(low,r,y+row,small,false,'right');r-=measure(low,small)+gap;
+    }
+    draw(detail,r,y+row,small,false,'right');
+    ctx.restore();
+  }
+
+  static async embedSnapshotMetadata(blob,fields){
+    // PNG international text chunks, uncompressed UTF-8. Preserve all original image bytes.
+    const bytes=new Uint8Array(await blob.arrayBuffer()),view=new DataView(bytes.buffer);
+    if(bytes.length<20||![137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v))throw Error('Invalid PNG');
+    const encoder=new TextEncoder(),chunks=[];
+    const crc32=data=>{let crc=0xffffffff;for(const byte of data){crc^=byte;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}return (crc^0xffffffff)>>>0;};
+    for(const [key,value] of Object.entries(fields)){
+      if(value===undefined||value===null)continue;
+      const k=encoder.encode(key),v=encoder.encode(String(value)),payload=new Uint8Array(k.length+5+v.length);
+      payload.set(k);payload.set(v,k.length+5);
+      const chunk=new Uint8Array(payload.length+12),dv=new DataView(chunk.buffer);
+      dv.setUint32(0,payload.length);chunk.set([105,84,88,116],4);chunk.set(payload,8);
+      dv.setUint32(chunk.length-4,crc32(chunk.subarray(4,chunk.length-4)));chunks.push(chunk);
+    }
+    let pos=8;
+    while(pos+12<=bytes.length){
+      const len=view.getUint32(pos);if(len>bytes.length-pos-12)throw Error('Invalid PNG chunk');
+      if(view.getUint32(pos+4)===0x49454e44)return new Blob([bytes.subarray(0,pos),...chunks,bytes.subarray(pos)],{type:'image/png'});
+      pos+=12+len;
+    }
+    throw Error('PNG end chunk missing');
+  }
+
   async takeSnapshot(mode){
     if(this.snapshotBusy||this.recording||simulation.state!==2||!['full','clean'].includes(mode))return;
     this.snapshotBusy=true;
@@ -477,6 +555,22 @@ class UIManager {
     this.armed=null;this.syncInterventions();
     simulation.isPaused=true;
     document.body.classList.add('sy-snapshot-busy');
+    const capturedAt=new Date(),t=Math.floor(simulation.timer),name='sy-01_g'+String(simulation.maxGenerations).padStart(2,'0')+'_'+String(Math.floor(t/60)).padStart(2,'0')+'m'+String(t%60).padStart(2,'0')+'s_'+(simulation.prey.length+simulation.predators.length)+'-agents_'+mode+'.png';
+    // Start privileged operations during the original click, before asynchronous rendering.
+    let resolvePNG,rejectPNG;
+    const png=new Promise((resolve,reject)=>{resolvePNG=resolve;rejectPNG=reject;});
+    png.catch(()=>{});
+    let clipboard=null,picker=null,captured=false;
+    try{
+      if(navigator.clipboard?.write&&typeof ClipboardItem!=='undefined'){
+        clipboard=navigator.clipboard.write([new ClipboardItem({'image/png':png})]).then(()=>true,error=>{console.warn('Snapshot clipboard:',error);return false;});
+      }
+    }catch(error){console.warn('Snapshot clipboard:',error);}
+    try{
+      if(typeof window.showSaveFilePicker==='function'){
+        picker=window.showSaveFilePicker({suggestedName:name,types:[{description:'PNG image',accept:{'image/png':['.png']}}]}).then(handle=>({handle}),error=>({error}));
+      }
+    }catch(error){console.warn('Snapshot picker:',error);}
     try{
       this.lastHUDUpdate=undefined;
       redraw();
@@ -488,16 +582,39 @@ class UIManager {
       if(mode==='clean'){
         result=document.createElement('canvas');result.width=w;result.height=h;
         const ctx=result.getContext('2d');ctx.drawImage(canvas,0,0,w,h);
+         this.drawSnapshotFooter(ctx,w,h,simulation,capturedAt);
       }else{
         if(typeof html2canvas!=='function')throw Error('Snapshot renderer unavailable');
         result=await html2canvas(document.body,{scale,width:innerWidth,height:innerHeight,windowWidth:innerWidth,windowHeight:innerHeight,scrollX:0,scrollY:0,backgroundColor:Config.theme[this.theme].background,logging:false,useCORS:true,ignoreElements:el=>el===settings||el.id==='sy-onboarding'||el.classList?.contains('sy-toast')||el.classList?.contains('sy-record-indicator'),onclone:doc=>{doc.body.classList.remove('sy-hud-hidden');doc.querySelectorAll('.sy-snapshot-busy').forEach(el=>el.classList.remove('sy-snapshot-busy'));}});
       }
-      const blob=await new Promise((resolve,reject)=>result.toBlob(b=>b?resolve(b):reject(Error('PNG encoding failed')),'image/png'));
-      const t=Math.floor(simulation.timer),name='sy-01_g'+String(simulation.maxGenerations).padStart(2,'0')+'_'+String(Math.floor(t/60)).padStart(2,'0')+'m'+String(t%60).padStart(2,'0')+'s_'+(simulation.prey.length+simulation.predators.length)+'-agents_'+mode+'.png';
-      const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
-      this.showWarning('SNAPSHOT SAVED');
-    }catch(error){console.error(error);this.showWarning('SNAPSHOT FAILED');}
-    finally{simulation.isPaused=wasPaused;this.snapshotBusy=false;document.body.classList.remove('sy-snapshot-busy');if(!wasPaused)loop();else redraw();}
+      let blob=await new Promise((resolve,reject)=>result.toBlob(b=>b?resolve(b):reject(Error('PNG encoding failed')),'image/png'));
+      const mapMode=simulation.observationMode||'none',mapLabel=mapMode==='none'?'Ecosystem':UIManager.mapModes.find(m=>m.key===mapMode)?.label||mapMode;
+      try{blob=await UIManager.embedSnapshotMetadata(blob,{
+        Title:'SY-01 / '+mapLabel,Author:'Pax Red',Copyright:'© '+capturedAt.getFullYear()+' VRSM Labs',
+        Software:'SY-01 v'+Config.version,'Creation Time':capturedAt.toISOString(),
+        Source:'https://simulation01.vrsm.cc/',Description:'Artificial life and emergent intelligence simulation snapshot',
+        'Simulation Seed':simulation.runSeed,'Prey':simulation.prey.length,'Predators':simulation.predators.length,
+        'Elapsed Seconds':simulation.timer.toFixed(3),'Generation':simulation.maxGenerations,'Observation Mode':mapMode,'Snapshot Mode':mode
+      });}catch(error){console.warn('Snapshot metadata:',error);}
+      resolvePNG(blob);captured=true;
+      simulation.isPaused=wasPaused;document.body.classList.remove('sy-snapshot-busy');if(!wasPaused)loop();else redraw();
+      let saved=false,downloaded=false,cancelled=false,saveFailed=false;
+      const choice=picker?await picker:null;
+      if(choice?.handle){
+        try{const stream=await choice.handle.createWritable();await stream.write(blob);await stream.close();saved=true;}
+        catch(error){console.error('Snapshot save:',error);saveFailed=true;}
+      }else if(choice?.error?.name==='AbortError'){cancelled=true;}
+      else{
+        const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);downloaded=true;
+      }
+      let copied=clipboard?await clipboard:false;
+      if(!copied&&navigator.clipboard?.write&&typeof ClipboardItem!=='undefined'){
+        try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);copied=true;}catch(error){console.warn('Snapshot clipboard retry:',error);}
+      }
+      const resultLabel=saved?'SNAPSHOT SAVED':downloaded?'SNAPSHOT DOWNLOAD REQUESTED':cancelled?'SAVE CANCELLED':saveFailed?'SNAPSHOT SAVE FAILED':'SNAPSHOT NOT SAVED';
+      this.showWarning(resultLabel+(copied?' · COPIED TO CLIPBOARD':' · CLIPBOARD UNAVAILABLE'),{kind:'guidance',message:resultLabel+(copied?' · COPIED TO CLIPBOARD':' · CLIPBOARD UNAVAILABLE')});
+    }catch(error){rejectPNG(error);console.error(error);this.showWarning('SNAPSHOT FAILED');}
+    finally{this.snapshotBusy=false;document.body.classList.remove('sy-snapshot-busy');if(!captured){simulation.isPaused=wasPaused;if(!wasPaused)loop();else redraw();}}
   }
 
   downloadResearch(format='json'){
@@ -559,6 +676,7 @@ class UIManager {
         document.getElementById('btn-pause').onclick = () => {
             soundManager.playClick();
             simulation.togglePause();
+            this.syncToolbarState?.();
             const icon = document.querySelector('#btn-pause i');
             if (simulation.isPaused) {
                 icon.classList.replace('ph-pause', 'ph-play');
@@ -669,16 +787,47 @@ class UIManager {
     const bar=document.createElement('header');bar.className='sy-global-bar';bar.hidden=true;
     bar.innerHTML='<strong class="sy-global-brand">SY-01</strong><div class="sy-global-metrics"><span><i class="touch-dot prey"></i><b id="global-prey">0</b></span><span><i class="touch-dot predator"></i><b id="global-pred">0</b></span><span id="global-gen">G1</span><span class="sy-global-food" id="global-food">FOOD —</span></div><span class="sy-global-time" id="global-time">00:00</span><div class="sy-global-controls"></div>';
     this.uiContainer.elt.appendChild(bar);this.globalBar=bar;
-    const controls=bar.querySelector('.sy-global-controls');controls.append(this.controlsDiv.elt,this.musicToggleBtn.elt,this.settingsBtn.elt);
+    const controls=bar.querySelector('.sy-global-controls');
+    const center=document.createElement('div');center.className='sy-global-center';
+    const right=document.createElement('div');right.className='sy-global-right';
+    const shortcut=(icon,label)=>{const b=document.createElement('button');b.type='button';b.className='control-btn sy-desktop-shortcut';b.title=label;b.setAttribute('aria-label',label);b.innerHTML='<i class="ph '+icon+'" aria-hidden="true"></i>';return b;};
+    const snapshot=shortcut('ph-camera','Snapshot'),hud=shortcut('ph-eye-slash','Hide HUD');
+    snapshot.setAttribute('aria-expanded','false');
+    const menu=document.createElement('div');menu.className='sy-quick-snapshot';menu.hidden=true;
+    menu.innerHTML='<button type="button" data-quick-snapshot="full"><i class="ph ph-camera"></i><span class="sy-snapshot-copy">With HUD<small>Exports the current view with interface elements exactly as shown on screen.</small></span></button><button type="button" data-quick-snapshot="clean"><i class="ph ph-image"></i><span class="sy-snapshot-copy">Clean<small>Exports the simulation without interface elements. Active map tool modes and overlays are retained.</small></span></button>';
+    const closeSnapshot=()=>{menu.hidden=true;snapshot.setAttribute('aria-expanded','false');};
+    this.closeQuickSnapshot=closeSnapshot;
+    snapshot.onclick=()=>{if(this.snapshotBusy||this.recording)return;soundManager.playClick();if(!menu.hidden){closeSnapshot();return;}this.closeEvents?.();this.settingsPanel?.elt.classList.remove('active');menu.hidden=false;snapshot.setAttribute('aria-expanded','true');};
+    for(const b of menu.querySelectorAll('[data-quick-snapshot]'))b.onclick=()=>{closeSnapshot();soundManager.playClick();this.takeSnapshot(b.dataset.quickSnapshot);};
+    hud.onclick=()=>{closeSnapshot();soundManager.playClick();this.setHudHidden(true);};
+    document.addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!snapshot.contains(e.target))closeSnapshot();});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSnapshot();});
+    center.append(this.controlsDiv.elt,this.musicToggleBtn.elt);
+    right.append(snapshot,hud,this.settingsBtn.elt,menu);
+    controls.append(center,right);
+    this.settingsBtn.elt.title='Settings';this.musicToggleBtn.elt.title='Toggle music';
+    this.hudShortcut=hud;
+    this.syncToolbarState=()=>{
+      const set=(el,key,value)=>{if(el&&el.getAttribute(key)!==String(!!value))el.setAttribute(key,String(!!value));};
+      set(this.settingsBtn?.elt,'aria-expanded',this.settingsPanel?.elt.classList.contains('active'));
+      set(document.getElementById('btn-pause'),'aria-pressed',simulation.isPaused);
+      set(document.getElementById('btn-theme'),'aria-pressed',this.theme==='dark');
+      set(this.musicToggleBtn?.elt,'aria-pressed',!soundManager.isMusicPaused);
+      set(this.hudShortcut,'aria-pressed',this.hudHidden);
+    };
+    this.toolbarStateObserver=new MutationObserver(()=>this.syncToolbarState());
+    this.toolbarStateObserver.observe(this.settingsPanel.elt,{attributes:true,attributeFilter:['class']});
+    this.syncToolbarState();
     const analytics=document.createElement('button');analytics.type='button';analytics.className='sy-mobile-analytics control-btn';analytics.innerHTML='<i class="ph ph-chart-line" aria-hidden="true"></i>';analytics.setAttribute('aria-label','Ecology and map modes');analytics.setAttribute('aria-controls','sy-stats-card');analytics.setAttribute('aria-expanded','false');this.analyticsButton=analytics;controls.prepend(analytics);
     this.analyticsOpen=false;
     this.populationSummary?.setAttribute('aria-expanded',String(!mobileControls()));
     analytics.onclick=()=>{this.setAnalytics(!this.analyticsOpen);try{soundManager.playClick();}catch(e){}};
-    this.settingsBtn.elt.addEventListener('click',()=>{if(mobileControls())this.setAnalytics(false);});
+    this.settingsBtn.elt.addEventListener('click',()=>{closeSnapshot();this.closeEvents?.();if(mobileControls())this.setAnalytics(false);});
     const card=this.statsCard.elt;
     const modeTitle=document.createElement('div');modeTitle.className='sy-mobile-map-title';modeTitle.textContent='MAP MODES';card.appendChild(modeTitle);
     this.layoutMobile=()=>{
       const mobile=mobileControls();
+      if(mobile)closeSnapshot();
       if(mobile){if(this.mapDock.parentElement!==card)card.appendChild(this.mapDock);}
       else if(this.mapDock.parentElement!==document.body)document.body.appendChild(this.mapDock);
       this.populationSummary?.setAttribute('aria-expanded',String(mobile?this.analyticsOpen:card.classList.contains('expanded')));
@@ -730,7 +879,12 @@ class UIManager {
     {key:'communities',icon:'ph-users-three',label:'Communities',detail:'Matching rings and identifiers show observed social groups. H = prey herd, P = predator pack. Membership changes as relationships develop.'},
     {key:'specializations',icon:'ph-sparkle',label:'Specializations',detail:'Learned dominant skills: D defender, E explorer, G guardian, F gatherer, H hunter, S scout, B builder. Roles can change during life.'},
     {key:'family',icon:'ph-git-branch',label:'Family',detail:'Select an organism using population inspection. Lines show living relatives: P parents, GP grandparents, C offspring. SELF marks the selected organism.'},
-    {key:'genetics',icon:'ph-dna',label:'Genetic clusters',detail:'G = prey, g = predator. Rings identify sampled genetic similarity across inherited traits. Cluster ranks update every five simulated seconds; they are not fixed subspecies.'}
+    {key:'genetics',icon:'ph-dna',label:'Genetic clusters',detail:'G = prey, g = predator. Rings identify sampled genetic similarity across inherited traits. Cluster ranks update every five simulated seconds; they are not fixed subspecies.'},
+    {key:'territories',icon:'ph-flag',label:'Territorial influence',detail:'Community-colored regions show occupancy over the last five simulated minutes, weighted toward recent samples. Dissolved communities fade gradually. Weak or contested areas remain unmarked. Colors represent influence, not ownership.',legend:'COMMUNITY INFLUENCE · LAST 5 MIN'},
+    {key:'density',icon:'ph-stack',label:'Population density',detail:'Current organism counts sampled each simulated second on a spatial grid. Smoothed colors are relative to the current peak, not absolute density.',legend:'DENSITY · LIVE',gradient:'linear-gradient(90deg,#f9df82,#d84421)'},
+    {key:'condition',icon:'ph-heartbeat',label:'Biological condition',detail:'Organism rings show an equally weighted mean of health, energy and inverse stress, normalized to 0–100%. Original species colors remain visible.',legend:'CONDITION · 0–100%',gradient:'linear-gradient(90deg,#cf2929,#d4bd24,#24a124)'},
+    {key:'mortality',icon:'ph-crosshair',label:'Mortality',detail:'Accumulated recorded deaths from all causes, including observer removals. Smoothed intensity is relative to the highest observed concentration since run start.',legend:'DEATHS · FULL RUN',gradient:'linear-gradient(90deg,#f7a1b5,#ba3024)'},
+    {key:'activity',icon:'ph-footprints',label:'Activity',detail:'Accumulated sampled movement distance since run start. Paths are approximated between one-second samples; stationary organisms add no movement. Intensity is relative to the run peak.',legend:'MOVEMENT · FULL RUN',gradient:'linear-gradient(90deg,#9ac9ed,#146e9e)'}
   ];
   static nextMapMode(current,requested){
     return this.mapModes.some(m=>m.key===requested)?(current===requested?'none':requested):current||'none';
@@ -740,18 +894,23 @@ class UIManager {
     const tip=document.createElement('div');tip.className='sy-mapmode-tip';tip.id='sy-mapmode-tip';tip.setAttribute('role','tooltip');tip.hidden=true;
     const heading=document.createElement('strong'),detail=document.createElement('span');tip.append(heading,detail);
     const buttons=[];
+    const legend=document.createElement('div');legend.className='sy-mapmode-legend';legend.hidden=true;
+    const legendTitle=document.createElement('span'),scale=document.createElement('div');scale.className='sy-mapmode-scale';
+    const low=document.createElement('small'),bar=document.createElement('i'),high=document.createElement('small');scale.append(low,bar,high);legend.append(legendTitle,scale);
     const show=m=>{heading.textContent=m.label;detail.textContent=m.detail;tip.hidden=false;};
     const hide=()=>{tip.hidden=true;};
-    const sync=()=>{for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.mode===(simulation.observationMode||'none')));};
+    const sync=()=>{const mode=simulation.observationMode||'none';for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
+      const m=UIManager.mapModes.find(x=>x.key===mode);legend.hidden=!m?.legend;legendTitle.textContent=mode==='territories'&&!simulation.observationMap?.territoryVisible?'ACCUMULATING TERRITORIAL DATA…':m?.legend||'';scale.hidden=!m?.gradient;
+      bar.style.background=m?.gradient||'';low.textContent=mode==='condition'?'0%':'Low';high.textContent=mode==='condition'?'100%':'High';};
     for(const m of UIManager.mapModes){
       const b=document.createElement('button');b.type='button';b.className='sy-mapmode-btn';b.dataset.mode=m.key;b.setAttribute('aria-label',m.label);b.setAttribute('aria-description',m.detail);b.innerHTML='<i class="ph '+m.icon+'" aria-hidden="true"></i>';
       b.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')show(m);});
       b.addEventListener('pointerleave',hide);b.addEventListener('focus',()=>show(m));b.addEventListener('blur',hide);
       b.addEventListener('keydown',e=>{if(e.key==='Escape')hide();});
-      b.onclick=()=>{simulation.observationMode=UIManager.nextMapMode(simulation.observationMode||'none',m.key);sync();if(simulation.observationMode==='family'){hide();clearTimeout(this.mapTipTimer);if(!inspector.selected||inspector.selected.removed){this.toastQueue=this.toastQueue.filter(item=>item.kind!=='guidance');const message=inspector.active()?'Select an organism to view its family.':'Enable population inspection to select an organism.';this.showWarning(message,{kind:'guidance',message});}if(mobileControls())this.setAnalytics(false);}else if(mobileControls()){show(UIManager.mapModes.find(x=>x.key===simulation.observationMode));clearTimeout(this.mapTipTimer);this.mapTipTimer=setTimeout(hide,5000);}try{soundManager.playClick();}catch(e){}if(simulation.isPaused)redraw();};
+      b.onclick=()=>{simulation.observationMode=UIManager.nextMapMode(simulation.observationMode||'none',m.key);sync();if(simulation.observationMode==='family'){hide();clearTimeout(this.mapTipTimer);if(!inspector.selected||inspector.selected.removed){this.toastQueue=this.toastQueue.filter(item=>item.kind!=='guidance'||!item.mode);const message=inspector.active()?'Select an organism to view its family.':'Enable population inspection to select an organism.';this.showWarning(message,{kind:'guidance',mode:'family',message});}if(mobileControls())this.setAnalytics(false);}else if(simulation.observationMode==='communities'&&!simulation.communities?.length){hide();clearTimeout(this.mapTipTimer);this.toastQueue=this.toastQueue.filter(item=>item.kind!=='guidance'||!item.mode);const message='Give organisms time to form social bonds and establish communities.';this.showWarning(message,{kind:'guidance',mode:'communities',message});if(mobileControls())this.setAnalytics(false);}else if(simulation.observationMode==='territories'&&!simulation.observationMap?.territoryVisible){hide();clearTimeout(this.mapTipTimer);this.toastQueue=this.toastQueue.filter(item=>item.kind!=='guidance'||!item.mode);const message='Give organisms time to form communities and establish territorial patterns.';this.showWarning(message,{kind:'guidance',mode:'territories',message});if(mobileControls())this.setAnalytics(false);}else if(mobileControls()){show(UIManager.mapModes.find(x=>x.key===simulation.observationMode));clearTimeout(this.mapTipTimer);this.mapTipTimer=setTimeout(hide,5000);}try{soundManager.playClick();}catch(e){}if(simulation.isPaused)redraw();};
       buttons.push(b);dock.appendChild(b);
     }
-    dock.appendChild(tip);document.body.appendChild(dock);this.mapDock=dock;this.syncMapDock=sync;
+    dock.append(legend,tip);document.body.appendChild(dock);this.mapDock=dock;this.syncMapDock=sync;
     this.layoutMapDock=()=>{
       if(dock.hidden)return;
       if(mobileControls()){dock.style.top='';dock.style.left='';dock.style.width='';return;}
@@ -807,7 +966,7 @@ class UIManager {
       if(e.objectId!=null)body.append(el('p','sy-event-meta','OBJECT #'+e.objectId+(e.from?' / FROM '+e.from.x+', '+e.from.y:'')));
       if(e.seed!=null)body.append(el('p','sy-event-meta','SEED '+e.seed+' / '+e.world.width+' × '+e.world.height));
       if(e.prey!=null)body.append(el('p','sy-event-meta',e.prey+' PREY / '+e.predators+' PREDATORS'));
-      for(const party of e.parties||[]){const record=simulation.genealogy.get(party.id);const b=el('button','sy-event-party',party.role+' / '+party.name+' · '+party.species+' · #'+party.id+' · G'+party.generation+(record?.death!=null?' · Deceased':''));b.type='button';b.disabled=!record||simulation.state!==2;b.title=simulation.state!==2?'Organism inspection is available during an active run':'';b.onclick=()=>{this.closeEvents();if(!inspector.active())inspector.setEnabled(true);if(record.agent&&!record.agent.removed)inspector.select(record.agent.position.x,record.agent.position.y,record.agent);else{soundManager.playClick();inspector.openFamily(party.id);}if(simulation.isPaused)redraw();};body.append(b);}
+      for(const party of e.parties||[]){const record=simulation.genealogy.get(party.id);const b=el('button','sy-event-party',party.role+' / '+party.name+' · '+party.species+' · #'+party.id+' · G'+party.generation+(record?.death!=null?' · Deceased ('+AgentInspector.deathCause(record.cause)+')':''));b.type='button';b.disabled=!record||simulation.state!==2;b.title=simulation.state!==2?'Organism inspection is available during an active run':'';b.onclick=()=>{this.closeEvents();if(!inspector.active())inspector.setEnabled(true);if(record.agent&&!record.agent.removed)inspector.select(record.agent.position.x,record.agent.position.y,record.agent);else{soundManager.playClick();inspector.openFamily(party.id);}if(simulation.isPaused)redraw();};body.append(b);}
       row.append(body);return row;
     });
     if(!nodes.length)nodes.push(el('p','sy-event-empty','No events recorded in this category.'));
@@ -959,7 +1118,9 @@ class UIManager {
     if(this.lastUIState!==simulation.state){this.updateVisibility(simulation.state);this.lastUIState=simulation.state;}
     if(this.lastHUDUpdate!==undefined && now-this.lastHUDUpdate<250 && simulation.state===2)return;
     this.lastHUDUpdate=now;
+    this.syncToolbarState?.();
     this.renderEvents();
+    if(simulation.observationMode==='territories')this.syncMapDock?.();
     this.updateEcologyChart();
     if(simulation.state===2 && (!this.lastPaletteUpdate || performance.now()-this.lastPaletteUpdate>700)){this.lastPaletteUpdate=performance.now();this.updatePopulationColors();}
     
@@ -1025,7 +1186,7 @@ class UIManager {
   updateVisibility(state) {
     const isSimOrEnd = state === 2;
     if(state!==2&&this.recording)this.stopRecording();
-    if(state!==2){this.closeEvents?.();this.setCoordinates(null);}
+    if(state!==2){this.closeQuickSnapshot?.();this.closeEvents?.();this.setCoordinates(null);}
     if(state!==2&&this.hudHidden)this.setHudHidden(false);
     if(this.touchBar)this.touchBar.elt.hidden=state!==2;
     if(this.globalBar)this.globalBar.hidden=state!==2;
@@ -1041,6 +1202,7 @@ class UIManager {
     if (this.footerDiv) this.footerDiv.style('display', isSimOrEnd ? 'flex' : 'none');
     if (this.guidanceDiv) this.guidanceDiv.style('display', isSimOrEnd ? 'block' : 'none');
     
+    this.syncToolbarState?.();
     this.layoutMobile?.();
     if (state === 2) {
         const overlay = document.getElementById('cinematic-overlay');
@@ -1070,6 +1232,9 @@ class UIManager {
   applyTheme() {
     const colors = Config.theme[this.theme];
     document.body.style.setProperty('--touch-bg',colors.background);
+    document.body.style.setProperty('--sy-active-bg',colors.text);
+    document.body.style.setProperty('--sy-active-fg',colors.background);
+    this.syncToolbarState?.();
     document.body.style.backgroundColor = colors.background;
     document.body.style.color = colors.text;
     if(this.settingsPanel){this.settingsPanel.elt.style.setProperty('--settings-bg',colors.background);this.settingsPanel.elt.style.setProperty('--settings-fg',colors.text);this.settingsPanel.elt.style.setProperty('--settings-muted',colors.ui);}
