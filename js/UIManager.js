@@ -86,24 +86,36 @@ class UIManager {
       <section class="sy-report-shell">
         <canvas id="sy-report-image" role="img" aria-label="Scientific simulation report with population, resource, generation and mortality charts"></canvas>
         <div class="sy-report-actions">
-          <button type="button" id="report-copy"><i class="ph ph-copy"></i> COPY SNAPSHOT</button>
+          <button type="button" id="report-copy"><i class="ph ph-copy"></i> COPY REPORT IMAGE</button>
+          <button type="button" id="report-copy-text"><i class="ph ph-text-align-left"></i> COPY REPORT TEXT</button>
           <button type="button" id="report-download"><i class="ph ph-download-simple"></i> DOWNLOAD PNG</button>
           <button type="button" id="report-data">EXPORT DATA</button><button type="button" id="report-restart"><i class="ph ph-arrow-counter-clockwise"></i> RESTART</button>
         </div>
         <div id="report-status" role="status" aria-live="polite"></div>
-        <div class="sy-report-links"><a href="https://pax.red" target="_blank" rel="noopener noreferrer">PAX RED ↗</a><a href="https://github.com/px6/sy-01-prey-vs-predator" target="_blank" rel="noopener noreferrer">GITHUB ↗</a></div>
+        <div class="sy-report-links"><a href="https://pax.red" target="_blank" rel="noopener noreferrer">PAX RED <svg class="sy-external-arrow" width="1em" height="1em" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 12 12 4M5 4h7v7"/></svg></a><a href="https://github.com/px6/sy-01-prey-vs-predator" target="_blank" rel="noopener noreferrer">GITHUB <svg class="sy-external-arrow" width="1em" height="1em" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 12 12 4M5 4h7v7"/></svg></a></div>
       </section>`);
     this.overlay.id('cinematic-overlay');this.overlay.class('cinematic-overlay');this.overlay.parent(this.uiContainer);
     const root=this.overlay.elt,canvas=root.querySelector('#sy-report-image'),status=root.querySelector('#report-status');
-    window.addEventListener('resize',()=>{if(simulation?.state===3&&this.reportData){const portrait=window.matchMedia('(max-width:700px) and (orientation:portrait)').matches;if(root.classList.contains('report-portrait')!==portrait)this.renderReportLayout();}});
+    window.addEventListener('resize',()=>{if(simulation?.state===3&&this.reportData){const portrait=window.matchMedia('(any-pointer:coarse) and (max-width:1024px), (max-width:700px)').matches;if(root.classList.contains('report-portrait')!==portrait)this.renderReportLayout();}});
     const blob=()=>new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('PNG encoding failed')),'image/png'));
     root.querySelector('#report-copy').onclick=async()=>{
       soundManager.playClick();
       try{
         if(!navigator.clipboard?.write||typeof ClipboardItem==='undefined')throw new Error('Clipboard unavailable');
         await navigator.clipboard.write([new ClipboardItem({'image/png':blob()})]);
-        status.textContent='SNAPSHOT COPIED';
+        status.textContent='REPORT IMAGE COPIED';
       }catch(e){status.textContent='COPY UNAVAILABLE · USE DOWNLOAD PNG';}
+    };
+    root.querySelector('#report-copy-text').onclick=async()=>{
+      try{
+        const value=ScientificReport.toText(this.reportData);
+        if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(value);
+        else throw new Error('Clipboard unavailable');
+        status.textContent='REPORT TEXT COPIED';
+      }catch(e){
+        const field=document.createElement('textarea');field.value=ScientificReport.toText(this.reportData);field.style.cssText='position:fixed;left:8px;top:8px;width:1px;height:1px;opacity:0';document.body.appendChild(field);field.select();
+        try{status.textContent=document.execCommand('copy')?'REPORT TEXT COPIED':'COPY UNAVAILABLE / USE EXPORT DATA';}catch(err){status.textContent='COPY UNAVAILABLE / USE EXPORT DATA';}finally{field.remove();}
+      }
     };
     root.querySelector('#report-download').onclick=async()=>{
       soundManager.playClick();
@@ -881,7 +893,7 @@ class UIManager {
   renderReportLayout(){
     if(!this.reportData)return;
     const overlay=document.getElementById('cinematic-overlay');if(!overlay)return;
-    const portrait=window.matchMedia('(max-width:700px) and (orientation:portrait)').matches;
+    const portrait=window.matchMedia('(any-pointer:coarse) and (max-width:1024px), (max-width:700px)').matches;
     overlay.classList.toggle('report-portrait',portrait);
     ScientificReport.render(overlay.querySelector('#sy-report-image'),this.reportData,portrait);
   }
