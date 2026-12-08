@@ -682,6 +682,30 @@ body.sy-snapshot-busy{cursor:progress}body.sy-snapshot-busy #ui-layer,body.sy-sn
 .sy-research-heading{position:sticky;top:-20px;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--research-bg);padding:8px 0;margin:-8px 0 4px}.sy-research-heading h2{margin:0}.sy-research-overlay .sy-research-heading [data-close]{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;margin:0;padding:0;font-size:23px;line-height:1;border:1px solid #8888;opacity:1}.sy-research-heading [data-close]:hover,.sy-research-heading [data-close]:focus-visible{background:#8882;outline:1px solid currentColor}.sy-research-heading [data-close] span{line-height:1}
 .sy-record-policy{display:flex;align-items:center;gap:7px;position:relative;padding:8px 0;color:var(--settings-muted,#888);font-size:10px;letter-spacing:.5px;cursor:help}.sy-record-policy input{margin:0;accent-color:#888;pointer-events:none}.sy-record-policy>i{margin-left:auto}.sy-record-policy [role=tooltip]{display:none;position:absolute;bottom:100%;left:0;right:0;z-index:5;padding:9px;background:var(--settings-bg);color:var(--settings-fg);border:1px solid #8888;line-height:1.5;letter-spacing:0;font-size:11px;box-shadow:0 2px 6px #0002}.sy-record-policy:hover [role=tooltip],.sy-record-policy:focus [role=tooltip],.sy-record-policy:focus-within [role=tooltip]{display:block}.sy-record-durations{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:4px 0 8px}.sy-record-durations button{background:transparent;color:inherit;border:1px solid #8886;padding:8px 0;cursor:pointer;font:inherit;font-size:11px}.sy-record-durations button[aria-pressed=true]{border-color:currentColor;background:#8882;font-weight:700}.sy-record-start .sy-record-length{flex:0 0 auto;color:var(--settings-muted)}.sy-record-indicator{position:fixed;top:calc(var(--global-bar-bottom,44px) + 10px);right:16px;z-index:2100;display:flex;align-items:center;gap:8px;border:1px solid #8888;background:var(--touch-bg,#f0f0f0);color:inherit;padding:8px 11px;font:11px Helvetica,Arial,sans-serif;font-variant-numeric:tabular-nums;cursor:pointer;pointer-events:auto}.sy-record-dot{width:7px;height:7px;border-radius:50%;background:#c64e42}.sy-record-indicator:disabled{opacity:.6}
 
+
+/* Compact observer intervention disclosure */
+.sy-intervention-tray{gap:4px;padding-top:3px}
+.sy-intervention-content{display:flex;flex-direction:column;gap:6px;min-width:0}
+.sy-intervention-content[hidden]{display:none!important}
+.sy-intervention-tray .sy-intervention-handle{align-self:center;display:flex;align-items:center;justify-content:center;width:100%;min-height:24px;padding:2px 0;border:0;border-radius:2px;background:transparent;color:inherit;opacity:.85}
+.sy-intervention-tray .sy-intervention-handle:hover{background:#8882;border:0;opacity:1}
+.sy-intervention-tray .sy-intervention-handle:focus-visible{outline:1px solid currentColor;outline-offset:1px;opacity:1}
+.sy-intervention-handle i{display:block;font-size:16px;line-height:1}
+.sy-intervention-guide,.sy-intervention-hint{margin:0;text-align:center;font:10px/1.35 Arial,sans-serif;opacity:.72}
+.sy-intervention-hint{font-size:9px;opacity:.65}
+.sy-intervention-tray.sy-intervention-collapsed{width:72px;padding:2px;gap:0}
+.sy-intervention-collapsed .sy-intervention-handle{min-height:28px}
+@media(any-pointer:coarse),(max-width:700px){.sy-intervention-tray .sy-intervention-handle{min-height:44px}.sy-intervention-content{gap:5px}}
+
+
+
+.sy-external-arrow{display:inline-block;vertical-align:-.12em;flex:none;color:inherit}
+
+
+#touch-remove{position:relative;overflow:hidden;user-select:none;-webkit-touch-callout:none;touch-action:none}
+#touch-remove::after{content:"";position:absolute;bottom:0;left:0;height:3px;width:0;background:#963b29;pointer-events:none}
+#touch-remove.sy-remove-holding::after{width:100%;transition:width 1s linear}
+
 /* A4 scientific report: fit landscape to viewport, portrait to mobile width. */
 #cinematic-overlay:not(.report-portrait) .sy-report-shell{width:100%;max-width:1600px;grid-template-columns:minmax(0,1fr)}
 #cinematic-overlay:not(.report-portrait) #sy-report-image{aspect-ratio:297/210;grid-column:1;grid-row:1;width:auto;height:auto;max-width:100%;max-height:100%}

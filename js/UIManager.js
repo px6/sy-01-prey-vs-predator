@@ -570,6 +570,27 @@ class UIManager {
     this.touchBar=createDiv('<div class="sy-intervention-options"><div class="sy-intervention-placement"><button type="button" data-placement="random" aria-pressed="true" title="Introduce at random valid positions"><i class="ph ph-shuffle"></i> RANDOM</button><button type="button" data-placement="manual" aria-pressed="false" title="Arm placement on the map"><i class="ph ph-crosshair"></i> MANUAL</button></div><div class="sy-intervention-quantity"><button type="button" data-quantity="1" aria-pressed="true">×1</button><button type="button" data-quantity="5" aria-pressed="false">×5</button><button type="button" data-quantity="10" aria-pressed="false">×10</button></div></div><div class="sy-intervention-actions"><button type="button" data-spawn="prey" aria-pressed="false"><span class="sy-action-title"><span class="touch-dot prey"></span>+ PREY</span><small id="touch-prey-count"></small></button><button type="button" data-spawn="predator" aria-pressed="false"><span class="sy-action-title"><span class="touch-dot predator"></span>+ PREDATOR</span><small id="touch-predator-count"></small></button><button type="button" id="touch-remove"><span class="sy-action-title"><i class="ph ph-minus-circle"></i> REMOVE</span><small>RANDOM</small></button></div><div class="sy-intervention-status" role="status"></div>');
     this.touchBar.class('sy-intervention-tray pointer-events-auto');this.touchBar.elt.hidden=true;this.touchBar.parent(this.uiContainer);
     const root=this.touchBar.elt;
+    const panel=document.createElement('div');panel.className='sy-intervention-content';panel.id='sy-intervention-content';
+    for(const child of Array.from(root.children))panel.appendChild(child);
+    const guide=document.createElement('p');guide.className='sy-intervention-guide';guide.textContent='Intervene in the ecosystem using your limited samples.';
+    const modeHint=document.createElement('p');modeHint.className='sy-intervention-hint';
+    panel.prepend(guide);
+    panel.querySelector('.sy-intervention-options').after(modeHint);
+    const handle=document.createElement('button');handle.type='button';handle.className='sy-intervention-handle';handle.setAttribute('aria-controls',panel.id);
+    handle.innerHTML='<i class="ph ph-caret-down" aria-hidden="true"></i>';
+    root.append(handle,panel);
+    this.interventionExpanded=true;
+    const setExpanded=open=>{
+      this.interventionExpanded=!!open;
+      panel.hidden=!open;root.classList.toggle('sy-intervention-collapsed',!open);
+      handle.setAttribute('aria-expanded',String(!!open));handle.setAttribute('aria-label',open?'Collapse intervention controls':'Expand intervention controls');handle.title=open?'Collapse intervention controls':'Expand intervention controls';
+      handle.querySelector('i').className=open?'ph ph-caret-down':'ph ph-caret-up';
+      if(!open&&this.armed){this.armed=null;this.syncInterventions();}
+      this.layoutMobile?.();
+    };
+    handle.onclick=()=>setExpanded(!this.interventionExpanded);
+    setExpanded(true);
+
     for(const button of root.querySelectorAll('[data-placement]'))button.onclick=()=>{this.placement=button.dataset.placement;this.armed=null;this.syncInterventions();soundManager.playClick();};
     for(const button of root.querySelectorAll('[data-quantity]'))button.onclick=()=>{this.quantity=Number(button.dataset.quantity);this.syncInterventions();soundManager.playClick();};
     for(const button of root.querySelectorAll('[data-spawn]'))button.onclick=()=>{
@@ -577,7 +598,28 @@ class UIManager {
       if(this.placement==='manual'){this.armed=this.armed===species?null:species;this.syncInterventions();}
       else this.intervene(species);
     };
-    root.querySelector('#touch-remove').onclick=()=>{this.armed=null;this.intervene('remove');};
+    const remove=root.querySelector('#touch-remove'),holdMs=1000;
+    remove.title='Tap to remove random organisms; hold for 1 second to remove all and end the run.';
+    let holdTimer=null,pointer=null,held=false,startX=0,startY=0;
+    const cancelHold=()=>{clearTimeout(holdTimer);holdTimer=null;pointer=null;remove.classList.remove('sy-remove-holding');};
+    remove.addEventListener('pointerdown',e=>{
+      if(!e.isPrimary||e.button!==0||remove.disabled)return;
+      cancelHold();held=false;pointer=e.pointerId;startX=e.clientX;startY=e.clientY;
+      remove.classList.add('sy-remove-holding');
+      holdTimer=setTimeout(()=>{
+        if(pointer===null||remove.disabled||simulation.state!==2||root.hidden||!this.interventionExpanded||this.hudHidden){cancelHold();return;}
+        held=true;cancelHold();this.armed=null;this.syncInterventions();
+        simulation.removeAllAgents();
+        this.update(simulation.prey.length,simulation.predators.length,simulation.timer);
+        if(simulation.isPaused)redraw();
+      },holdMs);
+    });
+    remove.addEventListener('pointermove',e=>{if(pointer===e.pointerId&&Math.hypot(e.clientX-startX,e.clientY-startY)>12){held=true;cancelHold();}});
+    window.addEventListener('pointerup',e=>{if(pointer===e.pointerId)cancelHold();},true);
+    window.addEventListener('pointercancel',e=>{if(pointer===e.pointerId){held=true;cancelHold();}},true);
+    remove.addEventListener('pointerleave',()=>{if(pointer!==null){held=true;cancelHold();}});
+    window.addEventListener('blur',()=>{if(pointer!==null){held=true;cancelHold();}});
+    remove.onclick=e=>{if(held&&e.detail!==0){held=false;return;}held=false;this.armed=null;this.intervene('remove');};
     this.touchAbout=document.createElement('button');this.touchAbout.className='control-btn sy-touch-about';this.touchAbout.title='About';this.touchAbout.setAttribute('aria-label','About SY-01');this.touchAbout.innerHTML='<i class="ph ph-info"></i>';this.touchAbout.onclick=()=>{soundManager.playClick();this.showAbout();};this.controlsDiv.elt.appendChild(this.touchAbout);
     this.statsCard.elt.id='sy-stats-card';
     const card=this.statsCard.elt;
@@ -597,6 +639,8 @@ class UIManager {
     for(const b of root.querySelectorAll('[data-placement]'))b.setAttribute('aria-pressed',String(b.dataset.placement===this.placement));
     for(const b of root.querySelectorAll('[data-quantity]'))b.setAttribute('aria-pressed',String(Number(b.dataset.quantity)===this.quantity));
     for(const b of root.querySelectorAll('[data-spawn]'))b.setAttribute('aria-pressed',String(b.dataset.spawn===this.armed));
+    const hint=root.querySelector('.sy-intervention-hint');
+    if(hint)hint.textContent=this.placement==='random'?'Choose a species to place samples at random locations.':'Choose a species, then tap or click the map to place samples.';
     root.querySelector('.sy-intervention-status').textContent=this.armed?'PLACE '+this.quantity+' '+this.armed.toUpperCase()+' · TAP MAP · ESC TO CANCEL':'';
     document.getElementById('sy-world')?.classList.toggle('placement-armed',!!this.armed);
   }
@@ -703,8 +747,8 @@ class UIManager {
 
   createFooter() {
     this.footerDiv = createDiv(`
-      <a href="https://pax.red" target="_blank" class="footer-link pointer-events-auto">PAX RED <i class="ph-bold ph-arrow-up-right footer-arrow"></i></a>
-      <a href="https://github.com/px6/sy-01-prey-vs-predator" target="_blank" class="footer-link pointer-events-auto">GITHUB <i class="ph-bold ph-arrow-up-right footer-arrow"></i></a>
+      <a href="https://pax.red" target="_blank" class="footer-link pointer-events-auto">PAX RED <svg class="sy-external-arrow" width="1em" height="1em" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 12 12 4M5 4h7v7"/></svg></a>
+      <a href="https://github.com/px6/sy-01-prey-vs-predator" target="_blank" class="footer-link pointer-events-auto">GITHUB <svg class="sy-external-arrow" width="1em" height="1em" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 12 12 4M5 4h7v7"/></svg></a>
       <a href="#" id="about-link" class="footer-link pointer-events-auto">ABOUT <i class="ph-bold ph-info footer-arrow"></i></a>
     `);
     this.footerDiv.class('footer pointer-events-auto sy-desktop-footer');
@@ -773,7 +817,7 @@ class UIManager {
               <p class="sy-about-section-note">Observe freely. Intervene deliberately.</p>
               <div class="sy-about-control-grid">${UIManager.observerControlsMarkup()}</div>
             </section>
-            <div class="sy-about-credit">DESIGNED BY <a href="https://pax.red" target="_blank" rel="noopener noreferrer">PAX RED <i class="ph ph-arrow-up-right" aria-hidden="true"></i></a></div>
+            <div class="sy-about-credit">DESIGNED BY <a href="https://pax.red" target="_blank" rel="noopener noreferrer">PAX RED <svg class="sy-external-arrow" width="1em" height="1em" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 12 12 4M5 4h7v7"/></svg></a></div>
         </div>
       `);
       overlay.id('about-overlay');
@@ -854,6 +898,8 @@ class UIManager {
     const m = Math.floor(timerValue / 60);
     const s = Math.floor(timerValue % 60);
     const timerStr = `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+
+
 
     // direct dom updates here for performance
     const pPrey = document.getElementById('stat-prey-count');
