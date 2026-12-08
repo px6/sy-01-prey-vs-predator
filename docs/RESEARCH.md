@@ -15,12 +15,40 @@ The population index shows species counts, generation and other sampled indicato
 | Specializations | Dominant learned skills |
 | Family | Living relatives of the selected organism |
 | Genetics | Sampled genetic similarity ranks |
+| Territories | Dominant community occupancy over the preceding 300 simulated seconds |
+| Density | Smoothed relative organism concentration at the latest spatial sample |
+| Condition | Live organism rings representing a composite biological condition score |
+| Mortality | Smoothed cumulative recorded death locations |
+| Activity | Smoothed cumulative sampled movement distance |
 
-Select an organism to inspect live traits, condition, behavior, relationships and genealogy. Relative records can include deceased organisms. Observation overlays do not change breeding rules. Community, specialization and genetic identifiers are displayed for marked organisms without the former 160-label cutoff. Family mode provides selection guidance through the notification component when no living organism is selected.
+Select an organism to inspect live traits, condition, behavior, relationships and genealogy. Relative records can include deceased organisms; compact family records and event participant labels include the recorded cause of death where available. Observation overlays do not change breeding rules. Community, specialization and genetic identifiers are displayed for marked organisms without the former 160-label cutoff. Family mode provides selection guidance through the notification component when no living organism is selected.
+
+## Spatial observation methodology
+
+The spatial observer samples the simulation nominally once per simulated second regardless of the visible map mode. The grid has approximately 32-map-unit cells, capped at 96 cells per axis. Data resets with each new run; browser refresh does not preserve previous occupancy. Rendering uses a cached low-resolution surface and spatial smoothing. Smoothing may cross walls and does not imply navigable space.
+
+### Territorial influence
+
+Community identity comes from the existing reciprocal-bond community detector. At each sample, living members contribute occupancy to their spatial cell. Contributions are retained for 300 simulated seconds and exponentially weighted by age with a 100-second time constant:
+
+`weight = exp(-ageSeconds / 100)`
+
+Dissolved community identities retain their historical contributions until they expire. After Gaussian-like spatial smoothing over a five-by-five-cell neighborhood, a cell is colored only when the leading community's weighted occupancy reaches 0.12 and accounts for at least 55% of the total local weighted occupancy. Opacity increases with weighted evidence and dominance, up to 0.55 before dominance scaling. Community colors are deterministic display identifiers, not guaranteed unique perceptual categories.
+
+A blank or weakly colored map early in a run is expected when communities have not formed or influence is insufficient. This mode measures spatial association, not defended boundaries or political ownership. Community identifiers may change when groups split or merge.
+
+### Density, condition, mortality and activity
+
+- **Density:** counts living organisms by sampled location. The rendered intensity is normalized to the largest smoothed cell value at the latest sample, not an absolute count per unit area.
+- **Condition:** averages clamped health/100, energy/100 and (1 - stress) with equal weights. The 0–100% ring color is an experimental visualization, not an independently validated fitness or survival probability. Species colors remain visible.
+- **Mortality:** counts recorded death positions throughout the run, including observer removals. It does not divide deaths by population exposure, so the heatmap is not a mortality rate.
+- **Activity:** sums sampled displacement between successive positions of each living organism. Distance is distributed along the approximate straight segment between samples; stationary organisms add no movement. Paths can differ from actual routes, particularly around obstacles.
+
+Density, mortality and activity are smoothed and normalized to their own current maximum smoothed cell value. Their colors indicate relative intensity, not comparable absolute measurements across runs or times. The temporal history of territorial occupancy is bounded, but memory and compute requirements depend on the sampled population and number of occupied community/cell combinations. The current research JSON and CSV formats do not export these spatial grids or occupancy samples.
 
 ## Event history and coordinates
 
-Open Events from the toolbar between Music and Settings. The panel groups records into Ecology, Environment, Observer and System categories. Expand an entry to review its description, simulated timestamp, location, object information and participant identities when available. Older entries can be loaded in batches. During an active run, participant references open the organism inspector or genealogy for deceased organisms; completed-run history is available through the scientific report, without active participant navigation.
+Open Events from the right-hand desktop toolbar or the mobile toolbar. The panel groups records into Ecology, Environment, Observer and System categories. Expand an entry to review its description, simulated timestamp, location, object information and participant identities when available. Older entries can be loaded in batches. During an active run, participant references open the organism inspector or genealogy for deceased organisms; completed-run history is available through the scientific report, without active participant navigation.
 
 | Event | Recorded information |
 |---|---|
@@ -60,7 +88,7 @@ The research dialog provides JSON and separate CSV exports. The end report also 
 
 Time is measured in simulated seconds. Positions and sizes are in simulation pixels. Food availability is the fraction of total patch biomass relative to total capacity, not the percentage of organisms that are fed. Generation reports the maximum observed generation; sample rewards use separate majority-generation milestones by species.
 
-CSV compound fields use JSON text within quoted cells; missing values are empty. JSON provides mutation provenance in genealogy. The exported version field identifies the configured application build (2.0.0.0070 at the time of this documentation). Record the Git revision separately for exact source reproducibility. Event records are included in JSON, not in the existing CSV datasets.
+CSV compound fields use JSON text within quoted cells; missing values are empty. JSON provides mutation provenance in genealogy. The exported version field identifies the configured application build (2.0.0.0125 at the time of this documentation). Record the Git revision separately for exact source reproducibility. Event records are included in JSON, not in the existing CSV datasets.
 
 ## Reproductive diagnostics
 
@@ -75,6 +103,14 @@ Adaptive telemetry includes mean fertility multiplier, mate-range multiplier and
 The first extinction of either species ends the run and opens a scientific report. Surviving organisms are retained. The report distinguishes prey extinction, predator extinction, total extinction and observer termination.
 
 PNG reports use A4 proportions: 2970 × 2100 pixels in landscape and 2100 × 2970 pixels in portrait. The visual report includes population, resource and generation histories, mortality, initial parameters and leading reproductive restrictions. COPY REPORT IMAGE copies the rendered PNG; COPY REPORT TEXT provides detailed counts, adaptive averages, seed, initial configuration, final populations and recorded parameter changes. JSON includes first extinction and reproductive diagnostics but does not currently include the runtime parameter-change log. Browser download and clipboard availability depend on the platform.
+
+## Snapshot capture and metadata
+
+Use the desktop camera shortcut or Settings → Snapshot. With HUD captures the visible interface apart from the settings panel and transient capture-related UI. Clean captures the map with its active observation layer, but without the live interface. The clean footer includes species counts, elapsed simulation time, maximum generation, mode-specific legend and the capture-year copyright attribution.
+
+Both capture modes use a single PNG for clipboard copying and saving. A native file picker is requested when available; other browsers fall back to ordinary downloads. Cancellation of the file picker does not intentionally cancel clipboard copying. Clipboard access requires browser support and permissions, and a requested download does not prove that the file was saved.
+
+PNG international text (iTXt) chunks contain Title, Author, Copyright, Software, Creation Time, Source, Description, Simulation Seed, Prey, Predators, Elapsed Seconds, Generation, Observation Mode and Snapshot Mode. Capture time is an ISO 8601 timestamp; elapsed seconds and generation refer to the simulation. These fields identify a snapshot but do not constitute a complete experiment configuration or a restorable world state. Metadata insertion is best-effort; clipboard destinations, image processing tools and messaging platforms may strip these fields. The copyright notice identifies the attribution of the snapshot and does not replace the repository's software license.
 
 ## Observer interventions
 

@@ -36,7 +36,9 @@ SY-01 explores how individual biological traits, local decisions and ecological 
 
 ## Observation and interaction
 
-Observe population histories, inspect individual organisms, trace family relationships and explore genetic similarity, communities and specialization through dedicated observation modes. The Events panel records selected ecological milestones, collective defense, purposeful object movement and observer interventions, with timestamps, locations and participant references where available. Intervene by introducing limited samples, removing organisms or manipulating environmental objects.
+Observe population histories, inspect individual organisms, trace family relationships and explore genetic similarity, communities and specialization through dedicated observation modes. Five additional views visualize rolling territorial influence, population density, biological condition, mortality and movement activity. Territorial regions indicate measured community occupancy rather than ownership; heatmaps are relative visual summaries. The Events panel records selected ecological milestones, collective defense, purposeful object movement and observer interventions, with timestamps, locations and participant references where available. Intervene by introducing limited samples, removing organisms or manipulating environmental objects.
+
+Capture the ecosystem with or without the HUD. Clean PNGs retain selected map observations and include a scientific footer, live population statistics, attribution and embedded capture metadata. Snapshots can be copied to the clipboard and saved locally, subject to browser support. See [research tools and interpretation](docs/RESEARCH.md#spatial-observation-methodology) for the observation windows, measurements and limitations.
 
 <table>
 <tr>
@@ -61,7 +63,7 @@ Seeded experiments, configurable parameters, reproductive diagnostics, JSON and 
 
 ## Technical architecture
 
-SY-01 runs locally in the browser using JavaScript, p5.js, Canvas2D and Web Audio. The CPU simulation uses fixed-timestep updates and spatial partitioning, with dedicated modules for biological state, environmental interactions, observation and audio.
+SY-01 runs locally in the browser using JavaScript, p5.js, Canvas2D and Web Audio. The CPU simulation uses fixed-timestep updates and spatial partitioning, with dedicated modules for biological state, environmental interactions, observation and audio. Interface icons are bundled locally; see [third-party license](libraries/phosphor/LICENSE).
 
 ![Conceptual architecture](docs/figures/architecture.svg)
 

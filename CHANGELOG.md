@@ -2,6 +2,41 @@
 
 Significant changes to SY-01 are documented here. V2 is published as an experimental preview; the original V1 release remains available on main.
 
+## [2.0.0.0125] — 2026-12-08
+
+Incremental V2 preview build. No change to the original preview tag or V1 branch.
+
+### Spatial observation
+- Expand the mutually exclusive map dock to ten modes, including Off, with five additional views: Territories, Density, Condition, Mortality and Activity.
+- Collect run-local spatial observations nominally once per simulated second, independently of the selected map mode.
+- Estimate territorial influence from community occupancy over the preceding 300 simulated seconds, exponentially weighted with a 100-second decay constant. Retain historical traces of dissolved communities until their contributions expire.
+- Render dominant community influence while leaving weak and contested cells unmarked. These regions describe sampled occupancy, not territorial ownership or verified defense.
+- Add a smoothed population-density view, a live biological condition ring based on equally weighted normalized health, energy and inverse stress, and cumulative mortality and sampled movement-distance heatmaps.
+- Cache low-resolution overlay surfaces between spatial updates; bound grid resolution to 96 cells per axis. Territorial history is time-bounded, but its storage and processing costs also depend on population and community complexity.
+- Add contextual legends and guidance when communities or meaningful territorial patterns have not yet formed. Exclude these guidance messages from event history.
+- Display recorded causes of death in compact family records and deceased event participants, with an explicit unknown fallback.
+
+### Snapshot capture and provenance
+- Add desktop snapshot access with separate Clean and With HUD choices and explanatory descriptions.
+- Copy the generated PNG to the clipboard and request a native Save As destination where supported; retain normal browser downloads as the fallback. Report save and clipboard outcomes separately.
+- Retain active map observations in clean captures and add a compact two-row, theme-aware footer containing species counts, elapsed simulated time, maximum generation, mode-specific interpretation and attribution.
+- Generate the copyright year from the capture date and balance vertical footer padding.
+- Embed UTF-8 PNG international text metadata for authorship, copyright, software build, capture time, source URL, run seed, population counts, elapsed simulation time, maximum generation and observation/capture modes.
+- Use the same encoded PNG for file saving and clipboard copying. Browser permissions and downstream applications may affect clipboard access and metadata retention.
+
+### Interface and dependencies
+- Center pause, reset, theme and music controls on desktop; group snapshot, HUD visibility, Events and Settings on the right.
+- Preserve mobile access to snapshot/HUD controls through Settings.
+- Use persistent inverted monochrome fills for selected controls, open panels, map modes, intervention choices and recording durations in both themes.
+- Synchronize toolbar state with actual panel visibility and simulation/audio state.
+- Replace the external Phosphor Icons loader with locally bundled regular and bold WOFF2 assets from version 2.1.1, including the upstream MIT license.
+
+### Validation and limitations
+- Source syntax, spatial accumulation, stationary-motion exclusion, rolling-history expiry, mortality counting, condition endpoints, PNG UTF-8 metadata and scoped whitespace checks passed.
+- Heatmaps use relative, run-dependent normalization and spatial smoothing; the activity view approximates displacement between samples and is not an exact trajectory record.
+- Spatial overlays are visual observation tools, not validated biological indices. Their underlying grids are not included in the existing research JSON/CSV schema.
+- User visual review informed the interface refinements. Full browser/device regression, native save and clipboard compatibility, and long-duration performance profiling remain outstanding.
+
 ## [2.0.0.0070] — 2026-12-08
 
 Incremental build of the V2 preview branch; the original preview release tag is unchanged.
