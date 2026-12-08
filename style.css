@@ -729,3 +729,71 @@ body.sy-snapshot-busy{cursor:progress}body.sy-snapshot-busy #ui-layer,body.sy-sn
 #cinematic-overlay.report-portrait #sy-report-image{aspect-ratio:210/297;width:100%;height:auto;max-height:none}
 
 .report-portrait .sy-report-actions button{flex:1 1 30%;white-space:normal}
+
+/* Run-local event inspection */
+.sy-events-panel{position:fixed;right:12px;top:calc(var(--global-bar-bottom,44px) + 8px);width:min(360px,calc(100vw - 24px));max-height:calc(var(--intervention-top,90dvh) - var(--global-bar-bottom,44px) - 16px);display:flex;flex-direction:column;box-sizing:border-box;background:var(--touch-bg,#f0f0f0);color:inherit;border:1px solid #8886;z-index:126;pointer-events:auto;font:11px Arial,sans-serif;overflow:hidden}
+.sy-events-panel[hidden],.sy-coordinate-readout[hidden]{display:none!important}
+.sy-events-panel header,.sy-events-filters{display:flex;align-items:center;gap:8px;padding:8px;border-bottom:1px solid #8885}
+.sy-events-panel header strong{letter-spacing:1px}.sy-events-panel header span{margin-left:auto;font-size:9px;opacity:.65}
+.sy-events-panel button,.sy-events-panel select{background:transparent;color:inherit;border:1px solid #8886;padding:6px;cursor:pointer;font:inherit}.sy-events-panel select{flex:1;background:var(--touch-bg,#f0f0f0)}
+.sy-events-list{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;min-height:0}
+.sy-event{border-bottom:1px solid #8884}.sy-event summary{display:grid;grid-template-columns:38px 1fr auto;gap:6px;padding:10px 8px;cursor:pointer;align-items:center;list-style:none}.sy-event summary::-webkit-details-marker{display:none}.sy-event-title{font-weight:600}.sy-event-kind,.sy-event-time,.sy-event-meta{font-size:9px;opacity:.7;font-variant-numeric:tabular-nums}.sy-event-detail{padding:0 10px 10px 52px}.sy-event-detail p{margin:5px 0;line-height:1.4}.sy-event-party{display:block;width:100%;text-align:left;margin-top:4px}.sy-event-empty{padding:12px;opacity:.7}
+.sy-coordinate-readout{position:fixed;bottom:12px;right:16px;font:10px Arial,sans-serif;font-variant-numeric:tabular-nums;opacity:.65;pointer-events:none;z-index:114}.sy-build-version{font:9px Arial,sans-serif;opacity:.55;letter-spacing:.3px}
+@media(any-pointer:coarse),(max-width:700px){
+  #ui-layer .sy-events-panel{position:fixed;left:12px!important;right:12px!important;margin-inline:auto!important;transform:none!important;width:auto!important;max-width:420px;min-width:0;box-sizing:border-box}
+  .sy-events-panel header,.sy-events-filters,.sy-events-list{min-width:0;max-width:100%;box-sizing:border-box}
+  .sy-events-panel select{min-width:0;width:0}
+  .sy-events-panel header button,.sy-events-filters button{flex-shrink:0}
+  .sy-coordinate-readout{display:none!important}
+}
+
+body:has(#cinematic-overlay.visible) .sy-events-panel{z-index:2500;top:12px;max-height:calc(100dvh - 24px)}
+
+/* Independent detail columns; no synchronized row heights. */
+.sy-inspector:not(.sy-inspector-docked-mobile) .sy-inspector-details{gap:0 16px}
+.sy-inspector-column{display:flex;flex-direction:column;min-width:0;gap:0}
+.sy-inspector-details .sy-inspector-section{margin-top:8px;padding:8px 0 3px}
+.sy-inspector-details .sy-inspector-section-title{margin-bottom:5px}
+.sy-inspector-details .sy-inspector-row{padding:3px 0;gap:8px;grid-template-columns:minmax(0,46%) minmax(0,1fr)}
+.sy-inspector-details .sy-inspector-value{min-width:0}
+
+/* Compact event hierarchy with semantic category accents. */
+.sy-event{--event-accent:#777}
+.sy-event[data-kind=ecology]{--event-accent:#578e76}
+.sy-event[data-kind=environment]{--event-accent:#a18b68}
+.sy-event[data-kind=observer]{--event-accent:#467aab}
+.sy-event summary{grid-template-columns:24px minmax(0,1fr) 42px;gap:8px;padding:10px 12px}
+.sy-event-icon{font-size:17px;color:var(--event-accent);align-self:center}
+.sy-event-heading,.sy-event-end{display:flex;flex-direction:column;gap:3px;min-width:0}
+.sy-event-end{align-items:flex-end}
+.sy-event-kind{font-size:9px;font-weight:600;letter-spacing:.7px;opacity:.85}
+.sy-event-title{font-size:12px;line-height:1.35;font-weight:600;overflow-wrap:anywhere}
+.sy-event-time{font-size:10px;opacity:.8}
+.sy-event-caret{font-size:11px;opacity:.65}
+.sy-event[open] .sy-event-caret{transform:rotate(180deg)}
+.sy-event[open] summary{background:#8881}
+.sy-event-detail{padding:9px 12px 12px 44px;font-size:12px;line-height:1.45}
+.sy-event-meta{font-size:10px;opacity:.85}
+.sy-event-party{font-size:11px;line-height:1.4;padding:7px!important}
+@media(hover:hover) and (pointer:fine){.sy-event summary:hover{background:#8881}}
+
+/* One shared clickable population summary, compact on touch devices. */
+.sy-population-summary{display:flex;flex-direction:column;gap:6px;min-width:0;width:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;touch-action:manipulation;box-sizing:border-box}
+.sy-population-summary .stat-row{width:100%;box-sizing:border-box}
+.sy-population-summary:focus-visible{outline:1px solid currentColor;outline-offset:3px}
+@media(hover:hover) and (pointer:fine){.sy-population-summary:hover{opacity:.75}}
+@media(any-pointer:coarse),(max-width:700px){
+  #sy-stats-card.sy-mobile-drawer:not(.sy-analytics-open){display:flex!important;left:8px!important;right:auto!important;top:calc(var(--global-bar-bottom,76px) + 6px)!important;width:126px!important;max-width:calc(100vw - 16px);padding:5px 7px;gap:0;min-width:0;max-height:none!important;overflow:visible}
+  #sy-stats-card.sy-mobile-drawer:not(.sy-analytics-open) .sy-stats-details,
+  #sy-stats-card.sy-mobile-drawer:not(.sy-analytics-open) .sy-mobile-map-title,
+  #sy-stats-card.sy-mobile-drawer:not(.sy-analytics-open) .sy-mapmode-dock{display:none!important}
+  #sy-stats-card.sy-mobile-drawer:not(.sy-analytics-open) .sy-population-summary{gap:4px;min-height:32px;justify-content:center}
+  #sy-stats-card.sy-mobile-drawer:not(.sy-analytics-open) .stat-row{font-size:9px;letter-spacing:0;gap:3px}
+  #sy-stats-card.sy-mobile-drawer:not(.sy-analytics-open) .stat-label{gap:4px}
+  #sy-stats-card.sy-mobile-drawer:not(.sy-analytics-open) .status-dot{width:6px!important;height:7px!important}
+  #sy-stats-card.sy-mobile-drawer:not(.sy-analytics-open) #prey-colors,
+  #sy-stats-card.sy-mobile-drawer:not(.sy-analytics-open) #predator-colors{gap:1px!important}
+  #sy-stats-card.sy-mobile-drawer.sy-analytics-open{left:8px!important;right:8px!important;margin-inline:auto;max-width:460px;width:calc(100% - 16px)!important}
+}
+
+#sy-stats-card[hidden]{display:none!important}

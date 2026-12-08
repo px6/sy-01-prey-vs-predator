@@ -87,6 +87,7 @@ let touchSelection=null;
 let objectDrag=null;
 function finishObjectDrag(){
   if(!objectDrag)return;const d=objectDrag;objectDrag=null;d.env.endObjectDrag(d.object);
+  if(d.env===simulation?.environment&&Math.hypot(d.object.x-d.from.x,d.object.y-d.from.y)>=1)simulation.logEvent('observer','Object repositioned','Observer moved an environmental object.',d.object,[],{objectId:d.object.id,from:d.from});
   if(d.canvas)d.canvas.style.cursor='';if(simulation?.isPaused)redraw();
 }
 window.addEventListener('blur',finishObjectDrag);
@@ -101,14 +102,16 @@ function installTouchControls(canvas){
     if(objectDrag)return;
     const env=simulation.environment,p=mapPointer(canvas,e),o=env.pickObject?.(p.x,p.y,e.pointerType==='touch'?10:4);
     if(o&&env.beginObjectDrag(o)){
-      e.preventDefault();touchSelection=null;objectDrag={id:e.pointerId,env,object:o,canvas,dx:o.x-p.x,dy:o.y-p.y};canvas.setPointerCapture?.(e.pointerId);if(canvas.style)canvas.style.cursor='grabbing';try{soundManager.playClick();}catch(err){console.warn(err);}if(simulation.isPaused)redraw();return;
+      e.preventDefault();touchSelection=null;objectDrag={id:e.pointerId,env,object:o,canvas,from:{x:Math.round(o.x),y:Math.round(o.y)},dx:o.x-p.x,dy:o.y-p.y};canvas.setPointerCapture?.(e.pointerId);if(canvas.style)canvas.style.cursor='grabbing';try{soundManager.playClick();}catch(err){console.warn(err);}if(simulation.isPaused)redraw();return;
     }
     e.preventDefault();
     if(e.isPrimary===false||e.button>0||simulation?.state!==2)return;
     const r=canvas.getBoundingClientRect();touchSelection={id:e.pointerId,x:e.clientX,y:e.clientY,environment:simulation.environment,armed:uiManager.armed,candidate:!uiManager.armed&&inspector.active()?inspector.pick(p.x,p.y):null};
     canvas.setPointerCapture?.(e.pointerId);
   });
+  canvas.addEventListener('pointerleave',()=>uiManager?.setCoordinates(null));
   canvas.addEventListener('pointermove',e=>{
+    if(e.pointerType==='mouse')uiManager?.setCoordinates(mapPointer(canvas,e));
     if(objectDrag){const d=objectDrag;if(d.id!==e.pointerId)return;if(d.env!==simulation.environment||simulation.state!==2||document.getElementById('sy-restart-confirm')){finishObjectDrag();return;}e.preventDefault();const p=mapPointer(canvas,e);d.env.dragObject(d.object,p.x+d.dx,p.y+d.dy,[...simulation.prey,...simulation.predators]);if(simulation.isPaused)redraw();return;}
     if(uiManager?.hudHidden||uiManager?.snapshotBusy)return;
     if(e.pointerType==='mouse'&&canvas.style&&!uiManager?.armed){const p=mapPointer(canvas,e);canvas.style.cursor=simulation?.state===2&&simulation.environment.pickObject?.(p.x,p.y)?'grab':'';}
@@ -134,7 +137,7 @@ function updateObjectTooltip(){
     document.body.appendChild(objectTooltip);
   }
   const canvas=document.getElementById('sy-world'),r=canvas?.getBoundingClientRect();
-  const x=(r?.left||0)+mouseX,y=(r?.top||0)+mouseY;
+  const x=(r?.left||0)+mouseX*(r?.width||width)/width,y=(r?.top||0)+mouseY*(r?.height||height)/height;
   const overCanvas=document.elementFromPoint(x,y)===canvas;
   const info=simulation.state===2&&!uiManager?.hudHidden&&!uiManager?.snapshotBusy&&overCanvas&&!inspector.hovered?simulation.environment.inspectAt(mouseX,mouseY):null;
   if(!info){objectTooltip.style.display='none';return;}
@@ -150,9 +153,32 @@ function updateObjectTooltip(){
   objectTooltip.style.top=Math.max(0,Math.min(innerHeight-objectTooltip.offsetHeight-5,y+12))+'px';
 }
 function mouseMoved() { if(simulation?.isPaused) redraw(); }
+// Keep world coordinates stable throughout a run. Refit the display on
+// viewport changes without clipping terrain or changing the experiment geometry.
+function worldViewport(){
+  const bar=uiManager?.globalBar;
+  const top=bar&&!bar.hidden?Math.ceil(bar.getBoundingClientRect().bottom):0;
+  return {top,w:Math.max(1,window.innerWidth),h:Math.max(1,window.innerHeight-top)};
+}
+function prepareWorldViewport(){
+  // Reveal controls before measuring the header (also on restart).
+  uiManager?.updateVisibility(2);
+  const v=worldViewport();
+  resizeCanvas(v.w,v.h,true);
+  layoutWorldViewport();
+}
+function layoutWorldViewport(){
+  const canvas=document.getElementById('sy-world');
+  if(!canvas)return;
+  const v=worldViewport(),running=simulation?.state===2||simulation?.state===3;
+  const scale=running?Math.min(v.w/Math.max(1,width),v.h/Math.max(1,height)):1;
+  const w=Math.round(width*scale),h=Math.round(height*scale);
+  Object.assign(canvas.style,{position:'absolute',left:Math.round((v.w-w)/2)+'px',top:Math.round(v.top+(v.h-h)/2)+'px',width:w+'px',height:h+'px'});
+}
 function windowResized() {
-  resizeCanvas(windowWidth, windowHeight);
-  if(simulation?.environment){simulation.environment.w=width;simulation.environment.h=height;}
+  if(!simulation||simulation.state===1)resizeCanvas(windowWidth,windowHeight,true);
+  layoutWorldViewport();
+  if(simulation?.isPaused)redraw();
 }
 
 function deepMerge(target, source) {

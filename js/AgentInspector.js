@@ -188,10 +188,15 @@ class AgentInspector {
       const more=el('button','sy-inspector-more');more.type='button';more.dataset.inspectorMore='';more.setAttribute('aria-controls','sy-inspector-detail-body');
       const body=el('div','sy-inspector-details');body.id='sy-inspector-detail-body';
       const values=[];
+      // Independent columns avoid empty grid-row space while keeping section order stable.
+      const columns=mobile?null:[el('div','sy-inspector-column'),el('div','sy-inspector-column')];
+      if(columns)body.append(...columns);
+      let sectionIndex=0;
       for(const [title,rows] of p.sections){
         const section=el('section','sy-inspector-section');section.appendChild(el('div','sy-inspector-section-title',title));
         for(const [label] of rows){const row=el('div','sy-inspector-row'),value=el('span','sy-inspector-value');row.append(el('span','sy-inspector-label',label),value);section.appendChild(row);values.push(value);}
-        body.appendChild(section);
+        (columns?columns[sectionIndex%2]:body).appendChild(section);
+        sectionIndex++;
       }
       const family=el('button','sy-inspector-more','FAMILY TREE');family.type='button';family.dataset.familyOpen='';body.appendChild(family);
       this.panel.replaceChildren(header,more,body);

@@ -34,6 +34,7 @@ class Simulation {
 
   start(experiment=null) {
     this.state = 2;
+    if(typeof prepareWorldViewport==="function")prepareWorldViewport();
     this.reset(experiment);
   }
 
@@ -128,15 +129,28 @@ class Simulation {
     this.bodyGrid.rebuild(this.prey,this.predators);
     this.runSetup.preyActual=this.prey.length;this.runSetup.predatorsActual=this.predators.length;
     this.ecology.updatePressure(this,0);
+    this.logEvent('system','Simulation started','Initial organisms and terrain generated.',null,[],{seed:this.runSeed,prey:this.prey.length,predators:this.predators.length,world:{width,height}});
     this.trackFirstExtinction('initial');
     this.ecology.sample(this);
     if(this.firstExtinction){this.end();return;}
     loop();
   }
   
-  recordDeath(species,cause,agent=null){if(agent)this.archiveGenealogy(agent,cause);this.mortality[species][cause]=(this.mortality[species][cause]||0)+1;if(agent?.bornInSimulation&&!agent.maturationRecorded&&agent.ageFraction<.25)this.ecology.juvenileDeaths[species]++;}
+  recordDeath(species,cause,agent=null){if(agent){this.archiveGenealogy(agent,cause);if(cause==='observer')this.logEvent('observer','Organism removed','Observer removal.',agent.position,[this.eventParty(agent,'Removed')]);}this.mortality[species][cause]=(this.mortality[species][cause]||0)+1;if(agent?.bornInSimulation&&!agent.maturationRecorded&&agent.ageFraction<.25)this.ecology.juvenileDeaths[species]++;}
 
+  eventParty(a,role='Participant'){
+    if(!a)return null;
+    return {id:a.agentId??a.id,name:a.name,species:a.species||(a instanceof Predator?'predator':'prey'),role,generation:a.generation};
+  }
+  logEvent(kind,title,detail='',position=null,parties=[],extra={}){
+    this.events||=[];this.eventSequence=(this.eventSequence||0)+1;
+    const point=position&&Number.isFinite(position.x)&&Number.isFinite(position.y)?{x:Math.round(position.x),y:Math.round(position.y)}:null;
+    const entry={id:this.eventSequence,time:this.timer,kind,title,detail,position:point,parties:parties.filter(Boolean),...extra};
+    this.events.push(entry);
+    return entry;
+  }
   resetStats() {
+      this.events=[];this.eventSequence=0;
       this.ecology=new Ecology();
       this.genealogy=new Map();
       this.mortality={prey:{},predator:{}};this.combat={attacks:0,resisted:0,defenseHits:0,defenseKills:0};
@@ -223,7 +237,7 @@ class Simulation {
     return {seed:values[0],prey:values[1],predators:values[2]};
   }
   exportResearch(){
-    return {schema:1,version:'v2-alpha.21',setup:JSON.parse(JSON.stringify(this.runSetup||{})),time:this.timer,firstExtinction:this.firstExtinction,reproductionDiagnostics:JSON.parse(JSON.stringify(this.ecology.reproductionDiagnostics||{})),final:{prey:this.prey.length,predators:this.predators.length},config:JSON.parse(JSON.stringify(Config.sim)),births:{...this.ecology.births},matured:{...this.ecology.matured},juvenileDeaths:{...this.ecology.juvenileDeaths},mortality:JSON.parse(JSON.stringify(this.mortality)),introductions:{...this.ecology.introductions},history:this.ecology.reportHistory.map(r=>({...r})),genetics:JSON.parse(JSON.stringify(this.ecology.geneticHistory)),genealogy:this.exportGenealogy(),agents:[...this.prey,...this.predators].map(a=>({id:a.agentId,name:a.name,species:a instanceof Prey?'prey':'predator',sex:a.sex,generation:a.generation,x:a.position.x,y:a.position.y,stage:a.lifeStage,behavior:a.behavior,specialization:a.specialization||null,skills:{...a.skills},community:a.communityId??null,...Object.fromEntries(BiologicalState.fields.map(k=>[k,a[k]??null]))}))};
+    return {schema:1,version:Config.version,events:this.events.map(e=>({...e})),setup:JSON.parse(JSON.stringify(this.runSetup||{})),time:this.timer,firstExtinction:this.firstExtinction,reproductionDiagnostics:JSON.parse(JSON.stringify(this.ecology.reproductionDiagnostics||{})),final:{prey:this.prey.length,predators:this.predators.length},config:JSON.parse(JSON.stringify(Config.sim)),births:{...this.ecology.births},matured:{...this.ecology.matured},juvenileDeaths:{...this.ecology.juvenileDeaths},mortality:JSON.parse(JSON.stringify(this.mortality)),introductions:{...this.ecology.introductions},history:this.ecology.reportHistory.map(r=>({...r})),genetics:JSON.parse(JSON.stringify(this.ecology.geneticHistory)),genealogy:this.exportGenealogy(),agents:[...this.prey,...this.predators].map(a=>({id:a.agentId,name:a.name,species:a instanceof Prey?'prey':'predator',sex:a.sex,generation:a.generation,x:a.position.x,y:a.position.y,stage:a.lifeStage,behavior:a.behavior,specialization:a.specialization||null,skills:{...a.skills},community:a.communityId??null,...Object.fromEntries(BiologicalState.fields.map(k=>[k,a[k]??null]))}))};
   }
   static researchCSV(data,format){
     const escape=v=>{if(v===null||v===undefined)return '';const s=typeof v==='object'?JSON.stringify(v):String(v);return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
@@ -292,6 +306,7 @@ class Simulation {
       if(this.state!==2)return;
       this.state = 3;
       this.terminationReason=this.observerTerminated?'observer':'natural';
+      this.logEvent('system','Simulation ended',this.terminationReason==='observer'?'Observer termination.':'First species extinction.',null,[],{extinction:this.firstExtinction,prey:this.prey.length,predators:this.predators.length});
       this.ecology.sample(this,true);
       
       if (typeof soundManager !== 'undefined') {
@@ -405,9 +420,7 @@ class Simulation {
     const items=this.observationItems(mode,selected);
     ctx.save();ctx.lineWidth=1;ctx.font='9px Arial';ctx.textAlign='center';ctx.textBaseline='bottom';
     if(mode==='family'&&selected&&!selected.removed){ctx.strokeStyle=Config.theme[Config.theme.current].text;ctx.globalAlpha=.22;ctx.setLineDash([3,5]);ctx.beginPath();for(const item of items){if(item.agent===selected)continue;ctx.moveTo(selected.position.x,selected.position.y);ctx.lineTo(item.agent.position.x,item.agent.position.y);}ctx.stroke();ctx.setLineDash([]);}
-    // keep rings but limit labels when its crowded
-    const labels=items.length<=160;
-    for(const {agent:a,label,color} of items){const x=a.position.x,y=a.position.y,r=a.size/2+3;ctx.strokeStyle=color;ctx.globalAlpha=.75;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.stroke();if(labels||a===selected||mode==='family'){ctx.fillStyle=Config.theme[Config.theme.current].text;ctx.globalAlpha=.8;ctx.fillText(label,x,y-r-2);}}
+    for(const {agent:a,label,color} of items){const x=a.position.x,y=a.position.y,r=a.size/2+3;ctx.strokeStyle=color;ctx.globalAlpha=.75;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.stroke();ctx.fillStyle=Config.theme[Config.theme.current].text;ctx.globalAlpha=.9;const ly=y-r-2;ctx.textBaseline=ly<9?'top':'bottom';ctx.fillText(label,x,ly<9?y+r+2:ly);}
     ctx.restore();
   }
 
@@ -432,7 +445,7 @@ class Simulation {
         for(const id of contributors){const survivor=this.genealogy.get(id)?.agent;if(survivor&&!survivor.removed){survivor.defenseVictories=(survivor.defenseVictories||0)+1;survivor.rewardSkill('Defender',1.5);survivor.remember(p.position.x,p.position.y,'danger');}}
 
         this.recordDeath('predator','defense',p);p.die(this.predators);this.combat.defenseKills++;
-        uiManager.showWarning('PREY GROUP OVERPOWERED A PREDATOR',{kind:'defense',species:'prey',amount:participants});
+        uiManager.showWarning('PREY GROUP OVERPOWERED A PREDATOR',{kind:'defense',species:'prey',amount:participants,position:p.position,parties:[this.eventParty(p,'Defeated predator'),...contributors.map(id=>this.eventParty(this.genealogy.get(id)?.agent||this.genealogy.get(id),'Defender'))]});
       }
     }
   }
@@ -547,7 +560,7 @@ class Simulation {
     
     this.prey.push(p);this.registerGenealogy(p,'prey');
     this.maxGenerations=Math.max(this.maxGenerations,p.generation);this.peakTotal=Math.max(this.peakTotal,this.prey.length+this.predators.length);
-    if(dna)this.ecology.births.prey++;else if(!ignoreSamples)this.ecology.introductions.prey++;
+    if(dna)this.ecology.births.prey++;else if(!ignoreSamples){this.ecology.introductions.prey++;this.logEvent('observer','Prey introduced','Observer used a prey sample.',p.position,[this.eventParty(p,'Introduced')]);}
     return p;
   }
 
@@ -571,7 +584,7 @@ class Simulation {
     
     this.predators.push(p);this.registerGenealogy(p,'predator');
     this.maxGenerations=Math.max(this.maxGenerations,p.generation);this.peakTotal=Math.max(this.peakTotal,this.prey.length+this.predators.length);
-    if(dna)this.ecology.births.predator++;else if(!ignoreSamples)this.ecology.introductions.predator++;
+    if(dna)this.ecology.births.predator++;else if(!ignoreSamples){this.ecology.introductions.predator++;this.logEvent('observer','Predator introduced','Observer used a predator sample.',p.position,[this.eventParty(p,'Introduced')]);}
     return p;
   }
 

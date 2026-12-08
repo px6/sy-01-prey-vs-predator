@@ -35,7 +35,7 @@ class Environment {
     }
     for(let i=0;i<objectCount;i++){
       const r=random(5,9),p=this.terrainPoint(r,18);
-      if(p)this.objects.push({...p,r,vx:0,vy:0,fx:0,fy:0,mass:random(2,5)});
+      if(p)this.objects.push({...p,id:i+1,r,vx:0,vy:0,fx:0,fy:0,mass:random(2,5)});
     }
     const n=Math.max(30,Math.min(340,Math.round(w*h/2700)));
     for(let i=0;i<n;i++){
@@ -238,7 +238,7 @@ class Environment {
     // multiple agents can push the same object. no assigned barricade goal
     if(!o.held&&a.objectIntent?.object===o&&a.behavior==='Moving object'&&a.energy>65){
       const g=a.objectIntent.goal,dx=g.x-o.x,dy=g.y-o.y,d=Math.hypot(dx,dy);
-      if(d>2){const force=Math.min(.65,d*.06);o.fx+=dx/d*force;o.fy+=dy/d*force;a.energy-=force*.025;a.objectInteractions++;}
+      if(d>2){const force=Math.min(.65,d*.06);o.fx+=dx/d*force;o.fy+=dy/d*force;this.noteObjectForce(o,a);a.energy-=force*.025;a.objectInteractions++;}
     }else if(!o.held&&a.manipulation && a.energy>5){
       const vx=a.velocity.x,vy=a.velocity.y,speed=Math.hypot(vx,vy),nx=dx/(d||1),ny=dy/(d||1);
       const dot=vx*nx+vy*ny;
@@ -295,7 +295,7 @@ class Environment {
   }
   beginObjectDrag(o){
     if(!this.objects.includes(o))return false;
-    o.held=true;o.vx=o.vy=o.fx=o.fy=0;return true;
+    o.held=true;o.eventOrigin=null;o.eventActors=null;o.vx=o.vy=o.fx=o.fy=0;return true;
   }
   endObjectDrag(o){if(o){o.held=false;o.vx=o.vy=o.fx=o.fy=0;}}
   dragObject(o,x,y,agents=[]){
@@ -339,14 +339,30 @@ class Environment {
     else{move({x:o.x,y:goal.y});move({x:goal.x,y:o.y});}
     return Math.hypot(o.x-ox,o.y-oy)>.001;
   }
+  noteObjectForce(o,a){
+    if(!o.eventOrigin)o.eventOrigin={x:o.x,y:o.y};
+    (o.eventActors||=new Map()).set(a.agentId,a);
+    o.eventLastIntent=simulation.timer;
+  }
   moveObjects(){
     for(const o of this.objects){
-      if(o.held){o.vx=o.vy=o.fx=o.fy=0;continue;}
+      if(o.held){o.eventOrigin=null;o.eventActors=null;o.vx=o.vy=o.fx=o.fy=0;continue;}
       const oldX=o.x,oldY=o.y;
       o.vx=(o.vx+o.fx/o.mass)*.84;o.vy=(o.vy+o.fy/o.mass)*.84;o.fx=0;o.fy=0;
       const speed=Math.hypot(o.vx,o.vy);if(speed>2){o.vx*=2/speed;o.vy*=2/speed;}
       o.x=Math.max(o.r,Math.min(this.w-o.r,o.x+o.vx));o.y=Math.max(o.r,Math.min(this.h-o.r,o.y+o.vy));
       if(this.wallSweep({x:oldX,y:oldY},o,o.r)||this.solidAt(o,o.r)||this.objects.some(b=>b!==o&&Math.hypot(o.x-b.x,o.y-b.y)<o.r+b.r)){o.x=oldX;o.y=oldY;o.vx=0;o.vy=0;}
+      // Only deliberate object manipulation qualifies; incidental collisions never start an event.
+      if(o.eventOrigin&&simulation.timer-(o.eventLastIntent??-Infinity)>1){o.eventOrigin=null;o.eventActors=null;}
+      if(o.eventOrigin&&o.eventActors?.size&&Math.hypot(o.x-o.eventOrigin.x,o.y-o.eventOrigin.y)>=20){
+        if(simulation.timer>=(o.nextObjectEvent??0)){
+          const from={x:Math.round(o.eventOrigin.x),y:Math.round(o.eventOrigin.y)};
+          simulation.logEvent?.('environment','Purposeful object movement','Object moved at least 20 map units during deliberate manipulation. Incidental contact may also contribute to its displacement.',o,[...o.eventActors.values()].map(a=>simulation.eventParty(a,'Manipulating organism')),{objectId:o.id,from});
+          o.nextObjectEvent=simulation.timer+15;
+        }
+        o.eventOrigin=null;o.eventActors=null;
+      }
+      if(Math.hypot(o.vx,o.vy)<.01){o.eventOrigin=null;o.eventActors=null;}
     }
   }
   avoidFood(a){

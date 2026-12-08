@@ -27,6 +27,7 @@ class UIManager {
     this.createObservationDock();
 
     this.createWorkstation();
+    this.createEventsPanel();
 
     this.applyTheme();
     this.updateThemeColors();
@@ -89,7 +90,7 @@ class UIManager {
           <button type="button" id="report-copy"><i class="ph ph-copy"></i> COPY REPORT IMAGE</button>
           <button type="button" id="report-copy-text"><i class="ph ph-text-align-left"></i> COPY REPORT TEXT</button>
           <button type="button" id="report-download"><i class="ph ph-download-simple"></i> DOWNLOAD PNG</button>
-          <button type="button" id="report-data">EXPORT DATA</button><button type="button" id="report-restart"><i class="ph ph-arrow-counter-clockwise"></i> RESTART</button>
+          <button type="button" id="report-data">EXPORT DATA</button><button type="button" id="report-events">EVENTS</button><button type="button" id="report-restart"><i class="ph ph-arrow-counter-clockwise"></i> RESTART</button>
         </div>
         <div id="report-status" role="status" aria-live="polite"></div>
         <div class="sy-report-links"><a href="https://pax.red" target="_blank" rel="noopener noreferrer">PAX RED <svg class="sy-external-arrow" width="1em" height="1em" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 12 12 4M5 4h7v7"/></svg></a><a href="https://github.com/px6/sy-01-prey-vs-predator" target="_blank" rel="noopener noreferrer">GITHUB <svg class="sy-external-arrow" width="1em" height="1em" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 12 12 4M5 4h7v7"/></svg></a></div>
@@ -123,6 +124,7 @@ class UIManager {
       catch(e){status.textContent='EXPORT FAILED · TRY AGAIN';}
     };
     root.querySelector('#report-data').onclick=()=>this.openResearch();
+    root.querySelector('#report-events').onclick=()=>{soundManager.playClick();this.openEvents?.();};
     root.querySelector('#report-restart').onclick=()=>{soundManager.playClick();if(simulation.state===3){simulation.start();const icon=document.querySelector('#btn-pause i');if(icon){icon.classList.remove('ph-play');icon.classList.add('ph-pause');}}};
   }
 
@@ -200,6 +202,10 @@ class UIManager {
     const match=message.match(/^GENERATION (\d+) · \+(\d+) (PREY|PREDATOR) SAMPLES$/);
     const extinct=message.match(/^(PREY|PREDATOR) EXTINCT · (\d+) SAMPLES LEFT$/);
     const data=details|| (match?{kind:'reward',species:match[3].toLowerCase(),generation:match[1],amount:match[2]}:extinct?{kind:'extinct',species:extinct[1].toLowerCase(),amount:extinct[2]}:{kind:'warning',message});
+    if(data.kind!=='guidance'&&!/^OUT OF (PREY|PREDATOR) SAMPLES$/.test(message)&&!/^NO SPACE TO INTRODUCE/.test(message)){
+      const detail=data.kind==='reward'?'Generation '+data.generation+' milestone reached; '+data.amount+' new '+data.species+' samples granted.':data.kind==='defense'?data.amount+' prey contributed to collective defense.':data.kind==='extinct'?'Species population reached zero.':message;
+      simulation?.logEvent(data.kind==='reward'||data.kind==='defense'||data.kind==='extinct'?'ecology':'system',message,detail,data.position,data.parties||[]);
+    }
     // failed spawns are feedback, not actual events
     if(/^OUT OF (PREY|PREDATOR) SAMPLES$/.test(message)){
       data.kind='no-samples';
@@ -235,7 +241,9 @@ class UIManager {
     const r=this.globalBar?.getBoundingClientRect();this.warningBanner?.elt.style.setProperty('--toast-top',Math.max(12,(r?.height?r.bottom:0)+10)+'px');
   }
   showNextToast(){
-    const data=this.toastQueue.shift();
+    let data=this.toastQueue.shift();
+    // Discard family guidance if the observer has already selected an organism or left the mode.
+    while(data?.kind==='guidance'&&(simulation.state!==2||simulation.observationMode!=='family'||(inspector.selected&&!inspector.selected.removed)))data=this.toastQueue.shift();
     if(!data){this.toastActive=false;this.currentToast=null;return;}
     this.currentToast=data;
     this.toastActive=true;
@@ -245,7 +253,7 @@ class UIManager {
     this.applyToastTheme();
     this.layoutToast();
     const icon=document.createElement('i');
-    icon.className='ph '+(data.kind==='reward'?'ph-plus-circle':data.kind==='extinct'?'ph-warning-circle':data.kind==='defense'?'ph-shield-check':'ph-warning');
+    icon.className='ph '+(data.kind==='reward'?'ph-plus-circle':data.kind==='extinct'?'ph-warning-circle':data.kind==='defense'?'ph-shield-check':data.kind==='guidance'?'ph-info':'ph-warning');
     icon.setAttribute('aria-hidden','true');
     const body=document.createElement('div');body.className='sy-toast-body';
     const title=document.createElement('div');title.className='sy-toast-title';
@@ -383,6 +391,7 @@ class UIManager {
   setHudHidden(hidden){
     this.hudHidden=!!hidden&&simulation.state===2;
     if(this.hudHidden){
+      this.setCoordinates(null);
       this.settingsPanel?.elt.classList.remove('active');
       this.armed=null;this.syncInterventions();
       if(typeof finishObjectDrag==='function')finishObjectDrag();
@@ -474,7 +483,7 @@ class UIManager {
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       if(document.fonts?.ready)await document.fonts.ready;
       const scale=Math.min(2,Math.sqrt(16777216/Math.max(1,innerWidth*innerHeight)),4096/Math.max(innerWidth,innerHeight));
-      const w=Math.round(innerWidth*scale),h=Math.round(innerHeight*scale);
+      const w=Math.round((mode==='clean'?canvas.width:innerWidth)*scale),h=Math.round((mode==='clean'?canvas.height:innerHeight)*scale);
       let result;
       if(mode==='clean'){
         result=document.createElement('canvas');result.width=w;result.height=h;
@@ -626,7 +635,9 @@ class UIManager {
     const card=this.statsCard.elt;
     const details=document.createElement('div');details.className='sy-stats-details';details.id='sy-population-details';
     for(const child of Array.from(card.children).slice(2))details.appendChild(child);
-    card.appendChild(details);
+    const summary=document.createElement('button');summary.type='button';summary.className='sy-population-summary';summary.setAttribute('aria-controls',details.id);
+    for(const child of Array.from(card.children))summary.appendChild(child);
+    card.append(summary,details);this.populationSummary=summary;
     const expand=document.createElement('button');expand.className='sy-stats-expand';expand.type='button';expand.innerHTML='<i class="ph ph-caret-down" aria-hidden="true"></i>';expand.setAttribute('aria-expanded','false');expand.setAttribute('aria-controls',details.id);card.appendChild(expand);
     this.bindStatsExpansion(card,details,expand,!mobileControls());
     this.syncInterventions();
@@ -661,6 +672,7 @@ class UIManager {
     const controls=bar.querySelector('.sy-global-controls');controls.append(this.controlsDiv.elt,this.musicToggleBtn.elt,this.settingsBtn.elt);
     const analytics=document.createElement('button');analytics.type='button';analytics.className='sy-mobile-analytics control-btn';analytics.innerHTML='<i class="ph ph-chart-line" aria-hidden="true"></i>';analytics.setAttribute('aria-label','Ecology and map modes');analytics.setAttribute('aria-controls','sy-stats-card');analytics.setAttribute('aria-expanded','false');this.analyticsButton=analytics;controls.prepend(analytics);
     this.analyticsOpen=false;
+    this.populationSummary?.setAttribute('aria-expanded',String(!mobileControls()));
     analytics.onclick=()=>{this.setAnalytics(!this.analyticsOpen);try{soundManager.playClick();}catch(e){}};
     this.settingsBtn.elt.addEventListener('click',()=>{if(mobileControls())this.setAnalytics(false);});
     const card=this.statsCard.elt;
@@ -669,8 +681,10 @@ class UIManager {
       const mobile=mobileControls();
       if(mobile){if(this.mapDock.parentElement!==card)card.appendChild(this.mapDock);}
       else if(this.mapDock.parentElement!==document.body)document.body.appendChild(this.mapDock);
+      this.populationSummary?.setAttribute('aria-expanded',String(mobile?this.analyticsOpen:card.classList.contains('expanded')));
       card.classList.toggle('sy-mobile-drawer',mobile);card.classList.toggle('sy-analytics-open',mobile&&this.analyticsOpen);
       const r=bar.getBoundingClientRect();document.body.style.setProperty('--global-bar-bottom',Math.round(r.bottom)+'px');
+      if(typeof layoutWorldViewport==='function')layoutWorldViewport();
       const tray=this.touchBar.elt.getBoundingClientRect();document.body.style.setProperty('--intervention-top',Math.round(tray.top)+'px');
       this.layoutMapDock();this.layoutToast();
     };
@@ -680,7 +694,9 @@ class UIManager {
   }
 
   setAnalytics(open){
+    if(open)this.closeEvents?.();
     this.analyticsOpen=!!open;
+    if(mobileControls())this.populationSummary?.setAttribute('aria-expanded',String(this.analyticsOpen));
     this.analyticsButton?.setAttribute('aria-expanded',String(this.analyticsOpen));
     this.statsCard?.elt.classList.toggle('sy-analytics-open',this.analyticsOpen);
     if(open&&mobileControls()){this.settingsPanel?.elt.classList.remove('active');if(typeof inspector!=='undefined'&&inspector){inspector.selected=null;inspector.familyId=null;inspector.panel.style.display='none';}}
@@ -695,6 +711,7 @@ class UIManager {
       button.title=open?'Collapse population index':'Expand population index';
       button.setAttribute('aria-expanded',String(open));
       details.dataset.open=String(open);
+      if(!mobileControls())this.populationSummary?.setAttribute('aria-expanded',String(open));
       if(typeof uiManager!=='undefined')uiManager?.layoutMapDock?.();
     };
     const toggle=()=>{
@@ -702,6 +719,7 @@ class UIManager {
       try{soundManager.playClick();}catch(e){console.warn(e);}
     };
     sync();
+    this.populationSummary.onclick=e=>{e.stopPropagation();if(mobileControls()){this.setAnalytics(!this.analyticsOpen);try{soundManager.playClick();}catch(e){}}else toggle();};
     button.addEventListener('pointerdown',e=>{e.stopPropagation();});
     button.addEventListener('pointerup',e=>{if(e.button>0||e.isPrimary===false)return;e.preventDefault();e.stopPropagation();lastPointer=performance.now();toggle();});
     button.addEventListener('click',e=>{e.stopPropagation();if(performance.now()-lastPointer<700)return;toggle();});
@@ -730,7 +748,7 @@ class UIManager {
       b.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')show(m);});
       b.addEventListener('pointerleave',hide);b.addEventListener('focus',()=>show(m));b.addEventListener('blur',hide);
       b.addEventListener('keydown',e=>{if(e.key==='Escape')hide();});
-      b.onclick=()=>{simulation.observationMode=UIManager.nextMapMode(simulation.observationMode||'none',m.key);sync();if(mobileControls()){show(UIManager.mapModes.find(x=>x.key===simulation.observationMode));clearTimeout(this.mapTipTimer);this.mapTipTimer=setTimeout(hide,5000);}try{soundManager.playClick();}catch(e){}if(simulation.isPaused)redraw();};
+      b.onclick=()=>{simulation.observationMode=UIManager.nextMapMode(simulation.observationMode||'none',m.key);sync();if(simulation.observationMode==='family'){hide();clearTimeout(this.mapTipTimer);if(!inspector.selected||inspector.selected.removed){this.toastQueue=this.toastQueue.filter(item=>item.kind!=='guidance');const message=inspector.active()?'Select an organism to view its family.':'Enable population inspection to select an organism.';this.showWarning(message,{kind:'guidance',message});}if(mobileControls())this.setAnalytics(false);}else if(mobileControls()){show(UIManager.mapModes.find(x=>x.key===simulation.observationMode));clearTimeout(this.mapTipTimer);this.mapTipTimer=setTimeout(hide,5000);}try{soundManager.playClick();}catch(e){}if(simulation.isPaused)redraw();};
       buttons.push(b);dock.appendChild(b);
     }
     dock.appendChild(tip);document.body.appendChild(dock);this.mapDock=dock;this.syncMapDock=sync;
@@ -746,11 +764,61 @@ class UIManager {
     window.addEventListener('resize',this.layoutMapDock);sync();
   }
 
+  createEventsPanel(){
+    const button=document.createElement('button');button.type='button';button.className='control-btn sy-events-trigger';button.title='Events';button.setAttribute('aria-label','Open events');button.setAttribute('aria-expanded','false');button.innerHTML='<i class="ph ph-list-bullets" aria-hidden="true"></i>';
+    this.settingsBtn.elt.before(button);
+    const panel=document.createElement('aside');panel.className='sy-events-panel';panel.hidden=true;panel.setAttribute('aria-label','Simulation events');
+    panel.innerHTML='<header><strong>EVENTS</strong><span data-event-count></span><button type="button" data-close aria-label="Close events"><i class="ph ph-x"></i></button></header><div class="sy-events-filters"><select aria-label="Filter events"><option value="all">All events</option><option value="ecology">Ecology</option><option value="environment">Environment</option><option value="observer">Observer</option><option value="system">System</option></select><button type="button" data-more>SHOW OLDER</button></div><div class="sy-events-list"></div>';
+    this.uiContainer.elt.appendChild(panel);this.eventsPanel=panel;this.eventsButton=button;this.eventLimit=100;
+    const toggle=open=>{panel.hidden=!open;button.setAttribute('aria-expanded',String(open));if(open){this.setAnalytics(false);this.settingsPanel?.elt.classList.remove('active');this.eventRenderKey=null;this.renderEvents();}};
+    this.closeEvents=()=>toggle(false);this.openEvents=()=>toggle(true);
+    button.onclick=()=>{soundManager.playClick();toggle(panel.hidden);};
+    panel.querySelector('[data-close]').onclick=()=>{soundManager.playClick();toggle(false);};
+    panel.querySelector('select').onchange=()=>{this.eventLimit=100;this.eventRenderKey=null;this.renderEvents();};
+    panel.querySelector('[data-more]').onclick=()=>{this.eventLimit+=100;this.eventRenderKey=null;this.renderEvents();};
+    panel.addEventListener('keydown',e=>{if(e.key==='Escape')toggle(false);});
+    const coords=document.createElement('div');coords.className='sy-coordinate-readout';coords.hidden=true;this.uiContainer.elt.appendChild(coords);this.coordinateReadout=coords;
+  }
+  setCoordinates(p){
+    if(!this.coordinateReadout)return;
+    const visible=p&&simulation.state===2&&!mobileControls()&&!this.hudHidden&&p.x>=0&&p.x<=width&&p.y>=0&&p.y<=height;
+    this.coordinateReadout.hidden=!visible;
+    if(visible)this.coordinateReadout.textContent='X '+Math.round(p.x)+'  /  Y '+Math.round(p.y);
+  }
+  renderEvents(){
+    const panel=this.eventsPanel;if(!panel||panel.hidden)return;
+    const events=simulation.events||[],filter=panel.querySelector('select').value;
+    const key=[simulation.runSeed,events.length,filter,this.eventLimit].join(':');if(key===this.eventRenderKey)return;this.eventRenderKey=key;
+    const matching=events.filter(e=>filter==='all'||e.kind===filter);
+    panel.querySelector('[data-event-count]').textContent=matching.length+' RECORDED';
+    panel.querySelector('[data-more]').hidden=matching.length<=this.eventLimit;
+    const list=panel.querySelector('.sy-events-list'),opened=new Set([...list.querySelectorAll('details[open]')].map(e=>e.dataset.id)),scroll=list.scrollTop,atTop=scroll<8;
+    const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;};
+    const nodes=matching.slice(-this.eventLimit).reverse().map(e=>{
+      const row=el('details','sy-event');row.dataset.id=e.id;row.open=opened.has(String(e.id));
+      row.dataset.kind=e.kind;
+      const summary=el('summary',''),glyph=el('i','sy-event-icon ph '+({ecology:'ph-leaf',environment:'ph-cube',observer:'ph-hand-pointing',system:'ph-info'}[e.kind]||'ph-info'));
+      glyph.setAttribute('aria-hidden','true');
+      const heading=el('div','sy-event-heading');heading.append(el('small','sy-event-kind',e.kind.toUpperCase()),el('span','sy-event-title',e.title));
+      const end=el('div','sy-event-end');end.append(el('span','sy-event-time',ScientificReport.time(e.time)),el('i','ph ph-caret-down sy-event-caret'));
+      summary.append(glyph,heading,end);row.append(summary);
+      const body=el('div','sy-event-detail');body.append(el('p','',e.detail));
+      if(e.position)body.append(el('p','sy-event-meta','LOCATION / X '+e.position.x+' / Y '+e.position.y));
+      if(e.objectId!=null)body.append(el('p','sy-event-meta','OBJECT #'+e.objectId+(e.from?' / FROM '+e.from.x+', '+e.from.y:'')));
+      if(e.seed!=null)body.append(el('p','sy-event-meta','SEED '+e.seed+' / '+e.world.width+' × '+e.world.height));
+      if(e.prey!=null)body.append(el('p','sy-event-meta',e.prey+' PREY / '+e.predators+' PREDATORS'));
+      for(const party of e.parties||[]){const record=simulation.genealogy.get(party.id);const b=el('button','sy-event-party',party.role+' / '+party.name+' · '+party.species+' · #'+party.id+' · G'+party.generation+(record?.death!=null?' · Deceased':''));b.type='button';b.disabled=!record||simulation.state!==2;b.title=simulation.state!==2?'Organism inspection is available during an active run':'';b.onclick=()=>{this.closeEvents();if(!inspector.active())inspector.setEnabled(true);if(record.agent&&!record.agent.removed)inspector.select(record.agent.position.x,record.agent.position.y,record.agent);else{soundManager.playClick();inspector.openFamily(party.id);}if(simulation.isPaused)redraw();};body.append(b);}
+      row.append(body);return row;
+    });
+    if(!nodes.length)nodes.push(el('p','sy-event-empty','No events recorded in this category.'));
+    list.replaceChildren(...nodes);if(!atTop)list.scrollTop=scroll;
+  }
   createFooter() {
     this.footerDiv = createDiv(`
       <a href="https://pax.red" target="_blank" class="footer-link pointer-events-auto">PAX RED <svg class="sy-external-arrow" width="1em" height="1em" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 12 12 4M5 4h7v7"/></svg></a>
       <a href="https://github.com/px6/sy-01-prey-vs-predator" target="_blank" class="footer-link pointer-events-auto">GITHUB <svg class="sy-external-arrow" width="1em" height="1em" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 12 12 4M5 4h7v7"/></svg></a>
       <a href="#" id="about-link" class="footer-link pointer-events-auto">ABOUT <i class="ph-bold ph-info footer-arrow"></i></a>
+      <span class="sy-build-version">v${Config.version}</span>
     `);
     this.footerDiv.class('footer pointer-events-auto sy-desktop-footer');
     this.footerDiv.parent(this.uiContainer);
@@ -891,6 +959,7 @@ class UIManager {
     if(this.lastUIState!==simulation.state){this.updateVisibility(simulation.state);this.lastUIState=simulation.state;}
     if(this.lastHUDUpdate!==undefined && now-this.lastHUDUpdate<250 && simulation.state===2)return;
     this.lastHUDUpdate=now;
+    this.renderEvents();
     this.updateEcologyChart();
     if(simulation.state===2 && (!this.lastPaletteUpdate || performance.now()-this.lastPaletteUpdate>700)){this.lastPaletteUpdate=performance.now();this.updatePopulationColors();}
     
@@ -956,6 +1025,7 @@ class UIManager {
   updateVisibility(state) {
     const isSimOrEnd = state === 2;
     if(state!==2&&this.recording)this.stopRecording();
+    if(state!==2){this.closeEvents?.();this.setCoordinates(null);}
     if(state!==2&&this.hudHidden)this.setHudHidden(false);
     if(this.touchBar)this.touchBar.elt.hidden=state!==2;
     if(this.globalBar)this.globalBar.hidden=state!==2;
@@ -964,7 +1034,7 @@ class UIManager {
     if(this.mapDock){this.mapDock.hidden=state!==2;this.syncMapDock();if(state===2)requestAnimationFrame(()=>this.layoutMapDock());}
     if(state!==2)this.settingsPanel?.elt.classList.remove('active');
     
-    if (this.statsCard) this.statsCard.style('display', isSimOrEnd ? 'flex' : 'none');
+    if (this.statsCard){this.statsCard.elt.hidden=!isSimOrEnd;this.statsCard.style('display', isSimOrEnd ? 'flex' : 'none');}
     if (this.controlsDiv) this.controlsDiv.style('display', isSimOrEnd ? 'flex' : 'none');
     if (this.settingsBtn) this.settingsBtn.style('display', isSimOrEnd ? 'flex' : 'none');
     if (this.musicToggleBtn) this.musicToggleBtn.style('display', isSimOrEnd ? 'flex' : 'none');
