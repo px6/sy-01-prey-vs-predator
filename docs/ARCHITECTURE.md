@@ -39,7 +39,7 @@ The two-dimensional world uses pixel coordinates, randomized compact structures,
 
 ## Observer boundary
 
-Manual interventions are explicit and use available samples. Random and manual placement support batches of 1, 5 or 10; actual placement is limited by valid space, population caps and remaining samples. Default caps are 800 prey and 200 predators, not guaranteed performance targets. Removing organisms, moving objects and changing parameters can alter ecological outcomes. Holding the removal control for one second terminates the run through observer removal.
+Manual interventions are explicit and use available samples. Random and manual placement support batches of 1, 5 or 10; actual placement is limited by valid space, population caps and remaining samples. Default caps are 800 prey and 200 predators, not guaranteed performance targets. Removing organisms, moving objects and changing parameters can alter ecological outcomes. Holding the removal control for one second in Random mode terminates the run through observer removal. Manual removal targets a single living organism, preserves pointer-down identity, and updates mortality, genealogy, event records and spatial indices before checking extinction.
 
 ## Interface and capture dependencies
 

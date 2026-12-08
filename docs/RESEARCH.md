@@ -21,7 +21,7 @@ The population index shows species counts, generation and other sampled indicato
 | Mortality | Smoothed cumulative recorded death locations |
 | Activity | Smoothed cumulative sampled movement distance |
 
-Select an organism to inspect live traits, condition, behavior, relationships and genealogy. Relative records can include deceased organisms; compact family records and event participant labels include the recorded cause of death where available. Observation overlays do not change breeding rules. Community, specialization and genetic identifiers are displayed for marked organisms without the former 160-label cutoff. Family mode provides selection guidance through the notification component when no living organism is selected.
+Select an organism to inspect live traits, condition, behavior, relationships and genealogy. Relative records can include deceased organisms; compact family records and event participant labels include the recorded cause of death where available. The compact profile of a deceased organism displays its recorded cause and age at death instead of its last living behavior. Observation overlays do not change breeding rules. Community, specialization and genetic identifiers are displayed for marked organisms without the former 160-label cutoff. Family mode provides selection guidance through the notification component when no living organism is selected.
 
 ## Spatial observation methodology
 
@@ -88,7 +88,7 @@ The research dialog provides JSON and separate CSV exports. The end report also 
 
 Time is measured in simulated seconds. Positions and sizes are in simulation pixels. Food availability is the fraction of total patch biomass relative to total capacity, not the percentage of organisms that are fed. Generation reports the maximum observed generation; sample rewards use separate majority-generation milestones by species.
 
-CSV compound fields use JSON text within quoted cells; missing values are empty. JSON provides mutation provenance in genealogy. The exported version field identifies the configured application build (2.0.0.0125 at the time of this documentation). Record the Git revision separately for exact source reproducibility. Event records are included in JSON, not in the existing CSV datasets.
+CSV compound fields use JSON text within quoted cells; missing values are empty. JSON provides mutation provenance in genealogy. The exported version field identifies the configured application build (2.0.135 at the time of this documentation). Record the Git revision separately for exact source reproducibility. Event records are included in JSON, not in the existing CSV datasets.
 
 ## Reproductive diagnostics
 
@@ -114,6 +114,6 @@ PNG international text (iTXt) chunks contain Title, Author, Copyright, Software,
 
 ## Observer interventions
 
-The initial allocation is 15 prey samples and 5 predator samples. When more than half of a living species reaches its next generation milestone, the observer receives three additional prey samples or two additional predator samples, respectively. Introductions consume samples only when successful. The collapsible intervention tray supports random and manual placement. A tap on REMOVE requests random removals using the selected quantity. Holding REMOVE for one second removes all remaining organisms and ends the run. Extinction caused by observer removal is distinguished from natural extinction; observer removals and introductions are distinct from natural births and deaths.
+The initial allocation is 15 prey samples and 5 predator samples. When more than half of a living species reaches its next generation milestone, the observer receives three additional prey samples or two additional predator samples, respectively. Introductions consume samples only when successful. The collapsible intervention tray supports random and manual placement. In Random mode, a tap on REMOVE requests random removals using the selected quantity; holding REMOVE for one second removes all remaining organisms and ends the run. In Manual mode, REMOVE arms individual targeting. Select an organism on the map to remove it; the tool remains armed until cancelled by selecting REMOVE again, pressing Escape or leaving the intervention mode. Quantity and hold-to-remove-all are unavailable during manual targeting. Empty or invalid targets do not remove an organism. Extinction caused by observer removal is distinguished from natural extinction; observer removals and introductions are distinct from natural births and deaths.
 
 See [experimental methodology](METHODOLOGY.md) before interpreting results.

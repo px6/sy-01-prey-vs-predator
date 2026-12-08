@@ -2,6 +2,24 @@
 
 Significant changes to SY-01 are documented here. V2 is published as an experimental preview; the original V1 release remains available on main.
 
+## [2.0.135] - 2026-12-08
+
+### Observer controls
+- Add manual removal of individual organisms using the same intervention mode selector as manual introduction.
+- Highlight the target with a red outline on desktop; retain the organism selected at pointer-down rather than substituting another individual at pointer-up.
+- Keep removal mode armed for consecutive selections until cancelled; empty space and invalid or already removed targets do nothing.
+- Disable quantity selection while targeting and restrict hold-to-remove-all to Random mode.
+- Record targeted removals through the existing observer mortality, genealogy and event systems; preserve first-extinction termination rules.
+
+### Organism inspection
+- Replace the last living behavior in the compact deceased profile with the recorded cause of death, retaining age at death.
+- Preserve live behavior and age for living organisms, and display Unknown when the cause is unavailable.
+
+### Build identity and validation
+- Adopt three-component build numbering without leading zeros (2.0.135, followed by 2.0.140). Historical version labels and release tags are unchanged.
+- Synchronize application version and affected asset cache identifiers.
+- Source syntax and focused logic tests passed for target identity, invalid and duplicate removal, extinction, recorded death cause and frozen age. Full browser and touch regression remains outstanding.
+
 ## [2.0.0.0125] — 2026-12-08
 
 Incremental V2 preview build. No change to the original preview tag or V1 branch.
