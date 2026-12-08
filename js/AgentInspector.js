@@ -70,6 +70,10 @@ class AgentInspector {
     if(canvas) canvas.style.cursor=uiManager.armed?'crosshair':this.hovered?'pointer':'';
     if(this.hovered&&this.hovered!==this.selected){push();noFill();stroke(Config.theme[Config.theme.current].text+'55');strokeWeight(1);ellipse(this.hovered.position.x,this.hovered.position.y,this.hovered.size+9);pop();}
     if(simulation.state!==2){this.selected=null;this.panel.style.display='none';return;}
+    if(simulation.state===2&&uiManager.armed==='remove'&&!uiManager.hudHidden&&uiManager.removalPointer){
+      const p=uiManager.removalPointer,target=this.pick(p.x,p.y);
+      if(target){push();noFill();stroke('#d74444');strokeWeight(2);ellipse(target.position.x,target.position.y,target.size+13);pop();}
+    }
     if(!active)return;
     if(this.familyId!=null){if(!simulation.familyTree(this.familyId)){this.familyId=null;}else{if(force||performance.now()-this.lastRender>=500){this.lastRender=performance.now();this.renderFamily();}return;}}
     const a=this.selected;
@@ -144,7 +148,8 @@ class AgentInspector {
   }
 
   profile(a,alive){
-    const t=a.deathTime??simulation.timer;
+    const record=alive?null:simulation.genealogy?.get(a.agentId);
+    const t=alive?simulation.timer:(a.deathTime??record?.death??simulation.timer);
     const age=Math.max(0,t-a.birthTime-(a.agingDelay||0));
     const pct=v=>Math.round((v??0)*100)+'%';
     const number=(v,d=2)=>Number.isFinite(v)?v.toFixed(d):'—';
@@ -154,7 +159,7 @@ class AgentInspector {
       name:a.name||'Agent',
       meta:[a instanceof Prey?'PREY':'PREDATOR',a.sex==='F'?'FEMALE':'MALE',a.lifeStage,'G'+a.generation,...(a.defenseVictories?['DEFENDER']:[]),...(a.specialization&&a.specialization!=='Defender'?[a.specialization]:[]),...(alive?[]:['DECEASED'])].join(' · ').toUpperCase(),
       quick:[['Health',energy(a.health)],['Energy',energy(a.energy)],['Stress',pct(a.stress)]],
-      behavior:a.behavior+' · Age '+age.toFixed(1)+'s',
+      behavior:(alive?a.behavior:'Cause of death: '+AgentInspector.deathCause(record?.cause))+' · Age '+age.toFixed(1)+'s',
       pregnancy:a.pregnancy?'Pregnant · '+pregnancy:'',
       sections:[
         ['State',[['ID',a.agentId],['Lifetime used',pct(a.ageFraction)],['Biological lifespan',number(a.lifespan,1)+'s'],['Pregnancy',pregnancy],['Mate',a.mateTarget?.name||'None']]],

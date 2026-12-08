@@ -730,11 +730,11 @@ class UIManager {
     let holdTimer=null,pointer=null,held=false,startX=0,startY=0;
     const cancelHold=()=>{clearTimeout(holdTimer);holdTimer=null;pointer=null;remove.classList.remove('sy-remove-holding');};
     remove.addEventListener('pointerdown',e=>{
-      if(!e.isPrimary||e.button!==0||remove.disabled)return;
+      if(!e.isPrimary||e.button!==0||remove.disabled||this.placement!=='random')return;
       cancelHold();held=false;pointer=e.pointerId;startX=e.clientX;startY=e.clientY;
       remove.classList.add('sy-remove-holding');
       holdTimer=setTimeout(()=>{
-        if(pointer===null||remove.disabled||simulation.state!==2||root.hidden||!this.interventionExpanded||this.hudHidden){cancelHold();return;}
+        if(pointer===null||remove.disabled||this.placement!=='random'||simulation.state!==2||root.hidden||!this.interventionExpanded||this.hudHidden){cancelHold();return;}
         held=true;cancelHold();this.armed=null;this.syncInterventions();
         soundManager.playClick();
         simulation.removeAllAgents();
@@ -747,7 +747,7 @@ class UIManager {
     window.addEventListener('pointercancel',e=>{if(pointer===e.pointerId){held=true;cancelHold();}},true);
     remove.addEventListener('pointerleave',()=>{if(pointer!==null){held=true;cancelHold();}});
     window.addEventListener('blur',()=>{if(pointer!==null){held=true;cancelHold();}});
-    remove.onclick=e=>{if(held&&e.detail!==0){held=false;return;}held=false;this.armed=null;soundManager.playClick();this.intervene('remove');};
+    remove.onclick=e=>{if(held&&e.detail!==0){held=false;return;}held=false;soundManager.playClick();if(this.placement==='manual'){this.armed=this.armed==='remove'?null:'remove';this.syncInterventions();}else{this.armed=null;this.intervene('remove');}};
     this.touchAbout=document.createElement('button');this.touchAbout.className='control-btn sy-touch-about';this.touchAbout.title='About';this.touchAbout.setAttribute('aria-label','About SY-01');this.touchAbout.innerHTML='<i class="ph ph-info"></i>';this.touchAbout.onclick=()=>{soundManager.playClick();this.showAbout();};this.controlsDiv.elt.appendChild(this.touchAbout);
     this.statsCard.elt.id='sy-stats-card';
     const card=this.statsCard.elt;
@@ -767,12 +767,24 @@ class UIManager {
   syncInterventions(){
     const root=this.touchBar?.elt;if(!root)return;
     for(const b of root.querySelectorAll('[data-placement]'))b.setAttribute('aria-pressed',String(b.dataset.placement===this.placement));
-    for(const b of root.querySelectorAll('[data-quantity]'))b.setAttribute('aria-pressed',String(Number(b.dataset.quantity)===this.quantity));
+    for(const b of root.querySelectorAll('[data-quantity]')){b.disabled=this.armed==='remove';b.setAttribute('aria-pressed',String(Number(b.dataset.quantity)===this.quantity&&this.armed!=='remove'));}
     for(const b of root.querySelectorAll('[data-spawn]'))b.setAttribute('aria-pressed',String(b.dataset.spawn===this.armed));
+    const remove=root.querySelector('#touch-remove'),manual=this.placement==='manual';
+    remove.setAttribute('aria-pressed',String(this.armed==='remove'));
+    remove.querySelector('small').textContent=manual?'MANUAL':'RANDOM';
+    remove.title=manual?'Select individual organisms to remove.':'Tap to remove random organisms; hold for 1 second to remove all and end the run.';
+    if(this.armed!=='remove')this.removalPointer=null;
     const hint=root.querySelector('.sy-intervention-hint');
-    if(hint)hint.textContent=this.placement==='random'?'Choose a species to place samples at random locations.':'Choose a species, then tap or click the map to place samples.';
-    root.querySelector('.sy-intervention-status').textContent=this.armed?'PLACE '+this.quantity+' '+this.armed.toUpperCase()+' · TAP MAP · ESC TO CANCEL':'';
+    if(hint)hint.textContent=this.placement==='random'?'Choose a species to place samples at random locations.':'Choose an action, then tap or click the map.';
+    root.querySelector('.sy-intervention-status').textContent=this.armed==='remove'?'SELECT ORGANISM TO REMOVE · ESC TO CANCEL':this.armed?'PLACE '+this.quantity+' '+this.armed.toUpperCase()+' · TAP MAP · ESC TO CANCEL':'';
     document.getElementById('sy-world')?.classList.toggle('placement-armed',!!this.armed);
+  }
+  removeTarget(agent){
+    if(this.placement!=='manual'||this.armed!=='remove'||simulation.state!==2||this.snapshotBusy||this.hudHidden||document.getElementById('sy-restart-confirm')||document.getElementById('about-overlay')?.classList.contains('visible'))return 0;
+    const count=simulation.removeSpecificAgent(agent);
+    this.update(simulation.prey.length,simulation.predators.length,simulation.timer);
+    if(simulation.isPaused)redraw();
+    return count;
   }
   intervene(species,point=null){
     if(simulation.state!==2||document.getElementById('sy-restart-confirm')||document.getElementById('about-overlay')?.classList.contains('visible'))return 0;

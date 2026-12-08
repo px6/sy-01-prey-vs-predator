@@ -347,6 +347,20 @@ class Simulation {
     return count;
   }
 
+  removeSpecificAgent(agent){
+    if(this.state!==2||!agent||agent.removed)return 0;
+    const list=this.prey.includes(agent)?this.prey:this.predators.includes(agent)?this.predators:null;
+    if(!list)return 0;
+    this.recordDeath(list===this.prey?'prey':'predator','observer',agent);
+    LifeCycle.release(agent);agent.removed=true;agent.deathTime=this.timer;
+    list.splice(list.indexOf(agent),1);
+    this.bodyGrid.rebuild(this.prey,this.predators);
+    this.preyGrid.rebuild(this.prey);this.predatorGrid.rebuild(this.predators);
+    this.trackFirstExtinction('observer');soundManager.playKill();
+    if(this.state===2&&(!this.prey.length||!this.predators.length)){this.observerTerminated=true;this.end();}
+    return 1;
+  }
+
   removeRandomAgent() {
       // 50/50 prey or pred
       let targetList = null;

@@ -101,17 +101,17 @@ function installTouchControls(canvas){
     if(uiManager?.hudHidden){e.preventDefault();touchSelection=null;uiManager.setHudHidden(false);return;}
     if(objectDrag)return;
     const env=simulation.environment,p=mapPointer(canvas,e),o=env.pickObject?.(p.x,p.y,e.pointerType==='touch'?10:4);
-    if(o&&env.beginObjectDrag(o)){
+    if(uiManager.armed!=='remove'&&o&&env.beginObjectDrag(o)){
       e.preventDefault();touchSelection=null;objectDrag={id:e.pointerId,env,object:o,canvas,from:{x:Math.round(o.x),y:Math.round(o.y)},dx:o.x-p.x,dy:o.y-p.y};canvas.setPointerCapture?.(e.pointerId);if(canvas.style)canvas.style.cursor='grabbing';try{soundManager.playClick();}catch(err){console.warn(err);}if(simulation.isPaused)redraw();return;
     }
     e.preventDefault();
     if(e.isPrimary===false||e.button>0||simulation?.state!==2)return;
-    const r=canvas.getBoundingClientRect();touchSelection={id:e.pointerId,x:e.clientX,y:e.clientY,environment:simulation.environment,armed:uiManager.armed,candidate:!uiManager.armed&&inspector.active()?inspector.pick(p.x,p.y):null};
+    const r=canvas.getBoundingClientRect();touchSelection={id:e.pointerId,x:e.clientX,y:e.clientY,environment:simulation.environment,armed:uiManager.armed,candidate:uiManager.armed==='remove'?inspector.pick(p.x,p.y):!uiManager.armed&&inspector.active()?inspector.pick(p.x,p.y):null};
     canvas.setPointerCapture?.(e.pointerId);
   });
-  canvas.addEventListener('pointerleave',()=>uiManager?.setCoordinates(null));
+  canvas.addEventListener('pointerleave',()=>{uiManager?.setCoordinates(null);if(uiManager)uiManager.removalPointer=null;if(simulation?.isPaused)redraw();});
   canvas.addEventListener('pointermove',e=>{
-    if(e.pointerType==='mouse')uiManager?.setCoordinates(mapPointer(canvas,e));
+    if(e.pointerType==='mouse'){const p=mapPointer(canvas,e);uiManager?.setCoordinates(p);if(uiManager?.armed==='remove'){uiManager.removalPointer=p;if(simulation.isPaused)redraw();}}
     if(objectDrag){const d=objectDrag;if(d.id!==e.pointerId)return;if(d.env!==simulation.environment||simulation.state!==2||document.getElementById('sy-restart-confirm')){finishObjectDrag();return;}e.preventDefault();const p=mapPointer(canvas,e);d.env.dragObject(d.object,p.x+d.dx,p.y+d.dy,[...simulation.prey,...simulation.predators]);if(simulation.isPaused)redraw();return;}
     if(uiManager?.hudHidden||uiManager?.snapshotBusy)return;
     if(e.pointerType==='mouse'&&canvas.style&&!uiManager?.armed){const p=mapPointer(canvas,e);canvas.style.cursor=simulation?.state===2&&simulation.environment.pickObject?.(p.x,p.y)?'grab':'';}
@@ -123,7 +123,7 @@ function installTouchControls(canvas){
     const p=touchSelection;touchSelection=null;
     if(!p||p.id!==e.pointerId||p.environment!==simulation?.environment||simulation.state!==2||Math.hypot(e.clientX-p.x,e.clientY-p.y)>16)return;
     const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*width/r.width,y=(e.clientY-r.top)*height/r.height;
-    if(p.armed){if(uiManager.armed===p.armed)uiManager.intervene(p.armed,{x,y});return;}
+    if(p.armed){if(uiManager.armed===p.armed){if(p.armed==='remove')uiManager.removeTarget(p.candidate);else uiManager.intervene(p.armed,{x,y});}return;}
     if(uiManager.armed)return;
     if(inspector.active()){inspector.select(x,y,p.candidate&&!p.candidate.removed?p.candidate:inspector.pick(x,y));if(simulation.isPaused)redraw();}
   });
@@ -139,7 +139,7 @@ function updateObjectTooltip(){
   const canvas=document.getElementById('sy-world'),r=canvas?.getBoundingClientRect();
   const x=(r?.left||0)+mouseX*(r?.width||width)/width,y=(r?.top||0)+mouseY*(r?.height||height)/height;
   const overCanvas=document.elementFromPoint(x,y)===canvas;
-  const info=simulation.state===2&&!uiManager?.hudHidden&&!uiManager?.snapshotBusy&&overCanvas&&!inspector.hovered?simulation.environment.inspectAt(mouseX,mouseY):null;
+  const info=simulation.state===2&&!uiManager?.hudHidden&&!uiManager?.snapshotBusy&&overCanvas&&!inspector.hovered&&!uiManager.armed?simulation.environment.inspectAt(mouseX,mouseY):null;
   if(!info){objectTooltip.style.display='none';return;}
   const theme=Config.theme[Config.theme.current];
   objectTooltip.style.background=theme.background;objectTooltip.style.color=theme.text;

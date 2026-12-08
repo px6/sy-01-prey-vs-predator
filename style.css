@@ -851,3 +851,5 @@ body:has(#cinematic-overlay.visible) .sy-events-panel{z-index:2500;top:12px;max-
  box-shadow:none!important;
 }
 .sy-global-bar :is(.control-btn,.settings-trigger):focus-visible,.sy-mapmode-btn:focus-visible{outline:2px solid var(--sy-active-bg,#121212);outline-offset:2px}
+
+.sy-intervention-quantity button:disabled{opacity:.35;cursor:not-allowed}
